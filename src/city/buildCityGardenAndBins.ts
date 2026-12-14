@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { CityTexturePack } from './cityTextures';
 import { CityColliderRegistry } from './cityColliders';
+import { buildRealisticFountain } from './buildRealisticFountain';
 
 export interface CityGardenAndBinsResult {
   group: THREE.Group;
-  update: (elapsed: number) => void;
+  update: (elapsed: number, nightFactor?: number) => void;
 }
 
 interface ButterflyActor {
@@ -232,16 +233,15 @@ export function buildCityGardenAndBins(
   pondWater.position.y = 0.39;
   botGarden.add(pondRim, pondWater);
 
-  // Gentle Animated Central Fountain Spray Plume
-  const sprayMat = new THREE.MeshBasicMaterial({
-    color: 0xe0f2fe,
-    transparent: true,
-    opacity: 0.76,
+  // Realistic Animated Multi-Tier Lotus Fountain inside the Reflection Pond
+  const lotusFountain = buildRealisticFountain({
+    scale: 0.68,
+    includeOuterBasin: false,
+    includePlazaFurniture: false,
+    enablePointLight: false,
   });
-  const gardenSpray = new THREE.Mesh(new THREE.ConeGeometry(0.45, 1.25, 10, 1, true), sprayMat);
-  gardenSpray.rotation.x = Math.PI;
-  gardenSpray.position.set(0, 1.35, 0);
-  botGarden.add(gardenSpray);
+  lotusFountain.group.position.set(0, 0.34, 0);
+  botGarden.add(lotusFountain.group);
 
   // Lily Pads + Blooming Pink Lotus Buds Floating on Pond
   const lilyMat = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.6 });
@@ -881,7 +881,7 @@ export function buildCityGardenAndBins(
   });
 
   // Zero-GC Per-Frame Animation Update
-  const update = (elapsed: number) => {
+  const update = (elapsed: number, nightFactor = 0.35) => {
     // Fluttering butterflies gliding above the flowerbeds
     for (let i = 0; i < butterflies.length; i += 1) {
       const bf = butterflies[i];
@@ -931,9 +931,8 @@ export function buildCityGardenAndBins(
       }
     }
 
-    // Gentle Botanical Garden Pond Fountain & Downtown Sundial Rotation
-    const plumeScale = 0.9 + Math.sin(elapsed * 5.8) * 0.14;
-    gardenSpray.scale.set(1, plumeScale, 1);
+    // Realistic Botanical Garden Lotus Fountain & Downtown Sundial Rotation
+    lotusFountain.update(elapsed, nightFactor);
     sundialOrb.rotation.y = elapsed * 0.45;
   };
 

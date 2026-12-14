@@ -246,7 +246,7 @@ export function buildCityCommerceAndStalls(
 
   // =========================================================================
   // 3. OCEAN DRIVE NORTH SHOPPING ARCADE & COASTAL STALLS at (49.8, 0, -73.0)
-  //    Fills the long coastal strip North of Heliport along Ocean Drive North
+  //    Fills the long coastal strip North of Helipad along Ocean Drive North
   // =========================================================================
   const northArcade = new THREE.Group();
   northArcade.position.set(49.8, 0, -73.0);

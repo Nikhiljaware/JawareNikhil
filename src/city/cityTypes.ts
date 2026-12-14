@@ -161,6 +161,21 @@ export function getDrivableRoadElevation(x: number, z: number): number {
     const ramp = Math.min(1, Math.max(0, (x - 45.0) / 1.2));
     return ramp * 0.17;
   }
+  // Smooth ramp up Port Boulevard Gate (z=110.8 -> 104.0) onto Vice Coastal Port Quay (y=0.54) & Finger Piers
+  if (x >= 70.0 && x <= 79.4 && z >= 104.0 && z <= 110.8) {
+    const t = Math.min(1, Math.max(0, (110.8 - z) / 6.8));
+    return t * t * (3 - 2 * t) * 0.54;
+  }
+  if (x >= 70.0 && x <= 89.0 && z >= 73.5 && z <= 104.5) {
+    return 0.54;
+  }
+  if (
+    x > 89.0 &&
+    x <= 120.5 &&
+    ((z >= 74.8 && z <= 79.6) || (z >= 98.4 && z <= 103.2))
+  ) {
+    return 0.56;
+  }
   if (z >= -64) return 0;
   if (z > -108 && Math.abs(x) > 10.5) return 0;
   if (z <= -108 && Math.abs(x) > 36) return 0;

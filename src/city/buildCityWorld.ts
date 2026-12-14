@@ -27,6 +27,8 @@ import { buildCityFillers } from './buildCityFillers';
 import { buildCityGardenAndBins } from './buildCityGardenAndBins';
 import { buildAnimatedStadiumCrowd, CrowdSeatSpec } from './buildStadiumCrowd';
 import { buildCityCommerceAndStalls } from './buildCityCommerceAndStalls';
+import { buildMegaTower } from './buildMegaTower';
+import { buildPortAndWaterPark } from './buildPortAndWaterPark';
 
 export interface TrafficCar {
   group: THREE.Group;
@@ -56,8 +58,11 @@ export interface CityWorldResult {
   updateCricket: (elapsed: number) => void;
   updateFootball: (elapsed: number) => void;
   updateBaseball: (elapsed: number) => void;
-  updateFillers: (elapsed: number) => void;
-  updateGardenAndBins: (elapsed: number) => void;
+  updateFillers: (elapsed: number, nightFactor?: number) => void;
+  updateGardenAndBins: (elapsed: number, nightFactor?: number) => void;
+  updateWaterfalls: (elapsed: number, nightFactor?: number) => void;
+  updateMegaTower: (elapsed: number, nightFactor?: number) => void;
+  updatePortAndWaterPark: (elapsed: number, nightFactor?: number) => void;
   colliders: CityColliderRegistry;
   parkingPads: Map<DistrictId, THREE.Mesh>;
   landmarkGroups: Map<DistrictId, THREE.Group>;
@@ -170,13 +175,21 @@ function buildStreetMarketQuadrant(
   return market;
 }
 
-function buildCivicParkQuadrant(colliders: CityColliderRegistry): THREE.Group {
+function buildCivicParkQuadrant(
+  textures: CityTexturePack,
+  colliders: CityColliderRegistry
+): THREE.Group {
   const park = new THREE.Group();
 
   // SW Downtown Park Lawn (x = -30..-8, z = 10..30)
   const lawn = new THREE.Mesh(
     new THREE.BoxGeometry(23, 0.1, 21),
-    new THREE.MeshStandardMaterial({ color: 0x1e4d36, roughness: 0.92 })
+    new THREE.MeshStandardMaterial({
+      map: textures.urbanTurfAlbedo,
+      color: 0x3b8c5c,
+      roughness: 0.92,
+      metalness: 0.02,
+    })
   );
   lawn.position.set(-19, 0.18, 20);
   lawn.receiveShadow = true;
@@ -746,10 +759,16 @@ export function buildCityWorld(textures: CityTexturePack): CityWorldResult {
   const skyAndOcean = buildRealisticSkyAndOcean(textures);
   group.add(skyAndOcean.group);
 
-  // 2. Vast GTA Urban Ground Plane (covering downtown, West city grid, North foothills, and Cricket Stadium south)
+  // 2. Vast Textured Coastal Urban Ground Plane (covering downtown, West city grid, North foothills, and Cricket Stadium south)
   const urbanGround = new THREE.Mesh(
     new THREE.PlaneGeometry(340, 420),
-    new THREE.MeshStandardMaterial({ color: 0x1b1e27, roughness: 0.92, metalness: 0.04 })
+    new THREE.MeshStandardMaterial({
+      map: textures.urbanTurfAlbedo,
+      normalMap: textures.concreteNormal,
+      normalScale: new THREE.Vector2(0.25, 0.25),
+      roughness: 0.95,
+      metalness: 0.02,
+    })
   );
   urbanGround.rotation.x = -Math.PI / 2;
   urbanGround.position.set(-100, 0, -10);
@@ -759,9 +778,12 @@ export function buildCityWorld(textures: CityTexturePack): CityWorldResult {
   // 3. Wide 4-Lane Wet-Reflective Asphalt Outer Boulevard (ROAD_HALF = 40, ROAD_WIDTH = 12)
   const roadMat = new THREE.MeshStandardMaterial({
     map: textures.roadAlbedo,
+    normalMap: textures.roadNormal,
+    normalScale: new THREE.Vector2(0.45, 0.45),
     roughnessMap: textures.roadRoughness,
     roughness: 0.85,
     metalness: 0.14,
+    envMapIntensity: 1.05,
     polygonOffset: true,
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -1,
@@ -896,6 +918,64 @@ export function buildCityWorld(textures: CityTexturePack): CityWorldResult {
   beachCircle.receiveShadow = true;
   group.add(beachCircle);
 
+  // 4B2. Port Access Boulevard (extends Stadium South Rd at z=115.0 East to x=78.6, turns North into Port Gate & ramps up onto Quay!)
+  const portBlvd = new THREE.Mesh(new THREE.PlaneGeometry(7.4, 38.6), roadMat);
+  portBlvd.rotation.x = -Math.PI / 2;
+  portBlvd.rotation.z = Math.PI / 2;
+  portBlvd.position.set(59.3, 0.027, 115.0);
+  portBlvd.receiveShadow = true;
+  group.add(portBlvd);
+
+  const portGateSpur = new THREE.Mesh(new THREE.PlaneGeometry(8.2, 7.9), roadMat);
+  portGateSpur.rotation.x = -Math.PI / 2;
+  portGateSpur.position.set(74.8, 0.028, 114.75);
+  portGateSpur.receiveShadow = true;
+  group.add(portGateSpur);
+
+  // Sloped Asphalt Port Gate Ramp (z = 110.8 at y=0.03 smoothly climbing to z = 104.0 at y=0.54)
+  const portRampGeo = new THREE.PlaneGeometry(8.2, 6.8, 4, 16);
+  portRampGeo.rotateX(-Math.PI / 2);
+  const prPos = portRampGeo.attributes.position;
+  for (let i = 0; i < prPos.count; i += 1) {
+    const wx = prPos.getX(i) + 74.8;
+    const wz = prPos.getZ(i) + 107.4;
+    prPos.setY(i, getDrivableRoadElevation(wx, wz) + 0.02);
+  }
+  portRampGeo.computeVertexNormals();
+  const portRamp = new THREE.Mesh(portRampGeo, roadMat);
+  portRamp.position.set(74.8, 0, 107.4);
+  portRamp.receiveShadow = true;
+  group.add(portRamp);
+
+  // Concrete Curb Shoulders & Overhead Port Terminal Gantry Sign along Port Access Boulevard
+  const portCurbMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.78 });
+  const portCurbSouth = new THREE.Mesh(new THREE.BoxGeometry(38.6, 0.16, 0.55), portCurbMat);
+  portCurbSouth.position.set(59.3, 0.08, 119.0);
+  const portCurbNorth = new THREE.Mesh(new THREE.BoxGeometry(29.8, 0.16, 0.55), portCurbMat);
+  portCurbNorth.position.set(55.0, 0.08, 111.0);
+  group.add(portCurbSouth, portCurbNorth);
+
+  const portGantry = new THREE.Group();
+  portGantry.position.set(53.5, 0, 115.0);
+  const gantrySteelMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.78, roughness: 0.3 });
+  [-4.2, 4.2].forEach((gz) => {
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 5.4, 8), gantrySteelMat);
+    col.position.set(0, 2.7, gz);
+    col.castShadow = true;
+    portGantry.add(col);
+  });
+  const gantryBeam = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.34, 8.8), gantrySteelMat);
+  gantryBeam.position.set(0, 5.3, 0);
+  const portDirTex = textures.createSignTexture('CARGO TERMINAL · PIER', 'VICE PORT ->', '#F59E0B');
+  const portDirBoard = new THREE.Mesh(
+    new THREE.PlaneGeometry(5.6, 1.55),
+    new THREE.MeshBasicMaterial({ map: portDirTex, side: THREE.DoubleSide })
+  );
+  portDirBoard.rotation.y = -Math.PI / 2;
+  portDirBoard.position.set(-0.22, 5.15, 0);
+  portGantry.add(gantryBeam, portDirBoard);
+  group.add(portGantry);
+
   // 4C. COMPLETE Sahyadri Mountain Ghat Highway + Waterfall Gorge Bridge + Summit Loop (z = -40..-136)
   // Full Spine Ascent (z = -40..-136, x = 0, rising smoothly from y=0 to y=6.0)
   const ghatSpineGeo = new THREE.PlaneGeometry(9.6, 96, 8, 64);
@@ -1012,8 +1092,10 @@ export function buildCityWorld(textures: CityTexturePack): CityWorldResult {
   // 6. Raised Concrete Sidewalk Blocks (Each Block Cleanly Separated by Roads!)
   const sidewalkMat = new THREE.MeshStandardMaterial({
     map: textures.sidewalkAlbedo,
-    roughness: 0.78,
-    metalness: 0.06,
+    normalMap: textures.sidewalkNormal,
+    normalScale: new THREE.Vector2(0.42, 0.42),
+    roughness: 0.82,
+    metalness: 0.05,
   });
 
   // 4 Downtown Quadrant Sidewalks
@@ -1128,7 +1210,7 @@ export function buildCityWorld(textures: CityTexturePack): CityWorldResult {
 
   // 7. Street Market + Civic Basketball Park + Cricket Stadium + Football Stadium + Civic Buildings
   group.add(buildStreetMarketQuadrant(textures, colliders));
-  group.add(buildCivicParkQuadrant(colliders));
+  group.add(buildCivicParkQuadrant(textures, colliders));
 
   const cricketStadium = buildCricketStadium(textures, colliders);
   group.add(cricketStadium.group);
@@ -1138,6 +1220,9 @@ export function buildCityWorld(textures: CityTexturePack): CityWorldResult {
 
   const baseballStadium = buildBaseballStadium(textures, colliders);
   group.add(baseballStadium.group);
+
+  const portAndWaterPark = buildPortAndWaterPark(textures, colliders);
+  group.add(portAndWaterPark.group);
 
   const cityFillers = buildCityFillers(textures, colliders);
   group.add(cityFillers.group);
@@ -1152,8 +1237,10 @@ export function buildCityWorld(textures: CityTexturePack): CityWorldResult {
   const basketballMatch = buildBasketballMatchActors();
   group.add(basketballMatch.group);
 
-  // 8. Large-Scale GTA 6 Skyline with 5 Distinct Architectural Archetypes (Art Deco, Cylinder, Prism, Twin Skybridge, Terracotta Midrise)
+  // 8. Large-Scale GTA 6 Skyline with 5 Distinct Architectural Archetypes + Vice Apex Mega Tower
   const skyscraperWindowMats: THREE.MeshStandardMaterial[] = [];
+  const megaTower = buildMegaTower(-19.0, 0.16, -19.0, textures, colliders, skyscraperWindowMats);
+  group.add(megaTower.group);
   buildDiverseCitySkyline(group, textures, colliders, skyscraperWindowMats);
 
   // 9. Multi-Species Trees Across Coast, Parks, Markets & Sahyadri Foothills (Coconut Palms, Banyan Oaks, Mountain Pines, Coral Blossoms)
@@ -1177,6 +1264,13 @@ export function buildCityWorld(textures: CityTexturePack): CityWorldResult {
   }
   [-24, -6.5, 6.5, 24].forEach((gx) => {
     lampLocations.push({ x: gx, y: getDrivableRoadElevation(gx, -135), z: -139.2, rotY: -Math.PI / 2 });
+  });
+  // Port Access Boulevard Streetlamps
+  [48, 60, 70].forEach((px) => {
+    lampLocations.push({ x: px, y: 0, z: 119.2, rotY: Math.PI / 2 });
+  });
+  [48, 60].forEach((px) => {
+    lampLocations.push({ x: px, y: 0, z: 110.8, rotY: -Math.PI / 2 });
   });
 
   const poleGeo = new THREE.CylinderGeometry(0.06, 0.09, 5.0, 8);
@@ -1233,6 +1327,8 @@ export function buildCityWorld(textures: CityTexturePack): CityWorldResult {
   // 11. Seven Unique Architectural Portfolio Landmarks + Dedicated Off-Road Parking Bays
   const bayAsphaltMat = new THREE.MeshStandardMaterial({
     map: textures.roadAlbedo,
+    normalMap: textures.roadNormal,
+    normalScale: new THREE.Vector2(0.4, 0.4),
     roughness: 0.88,
     metalness: 0.1,
   });
@@ -1517,6 +1613,9 @@ export function buildCityWorld(textures: CityTexturePack): CityWorldResult {
     updateBaseball: baseballStadium.update,
     updateFillers: cityFillers.update,
     updateGardenAndBins: cityGardenAndBins.update,
+    updateWaterfalls: skyAndOcean.updateWaterfalls,
+    updateMegaTower: megaTower.update,
+    updatePortAndWaterPark: portAndWaterPark.update,
     colliders,
     parkingPads,
     landmarkGroups,

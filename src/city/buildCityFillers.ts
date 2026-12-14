@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { CityTexturePack } from './cityTextures';
 import { CityColliderRegistry } from './cityColliders';
+import { buildRealisticFountain } from './buildRealisticFountain';
+import { buildRealisticHelicopter } from './buildRealisticHelicopter';
 
 export interface CityFillersResult {
   group: THREE.Group;
-  update: (elapsed: number) => void;
+  update: (elapsed: number, nightFactor?: number) => void;
 }
 
 /**
@@ -17,18 +19,40 @@ export function buildCityFillers(
 ): CityFillersResult {
   const root = new THREE.Group();
 
-  const slateMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.72, metalness: 0.22 });
-  const steelMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.28, metalness: 0.8 });
-  const woodMat = new THREE.MeshStandardMaterial({ color: 0x854d27, roughness: 0.8 });
-  const concreteMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.84 });
-  const warmStoneMat = new THREE.MeshStandardMaterial({ color: 0xe7dfd1, roughness: 0.65 });
+  const slateMat = new THREE.MeshStandardMaterial({
+    color: 0x1e293b,
+    roughness: 0.72,
+    metalness: 0.22,
+    normalMap: textures.concreteNormal,
+    normalScale: new THREE.Vector2(0.25, 0.25),
+  });
+  const steelMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.24, metalness: 0.85 });
+  const woodMat = new THREE.MeshStandardMaterial({
+    color: 0x854d27,
+    roughness: 0.82,
+    normalMap: textures.boardwalkNormal,
+    normalScale: new THREE.Vector2(0.35, 0.35),
+  });
+  const concreteMat = new THREE.MeshStandardMaterial({
+    color: 0x94a3b8,
+    roughness: 0.86,
+    normalMap: textures.concreteNormal,
+    normalScale: new THREE.Vector2(0.4, 0.4),
+  });
+  const warmStoneMat = new THREE.MeshStandardMaterial({
+    color: 0xe7dfd1,
+    roughness: 0.68,
+    normalMap: textures.concreteNormal,
+    normalScale: new THREE.Vector2(0.3, 0.3),
+  });
   const glassMat = new THREE.MeshPhysicalMaterial({
     color: 0x0f172a,
-    roughness: 0.08,
-    metalness: 0.45,
+    roughness: 0.06,
+    metalness: 0.48,
     clearcoat: 1.0,
+    clearcoatRoughness: 0.06,
     transparent: true,
-    opacity: 0.75,
+    opacity: 0.78,
   });
 
   // =========================================================================
@@ -142,53 +166,17 @@ export function buildCityFillers(
   root.add(ferrisGroup);
 
   // =========================================================================
-  // 2. CIVIC PARK WATER FOUNTAIN & SKATEPARK PLAZA (SW Downtown East Half)
+  // 2. CIVIC PARK GRAND MULTI-TIER WATER FOUNTAIN & SKATEPARK PLAZA (SW Downtown East Half)
   // =========================================================================
-  const fountainGroup = new THREE.Group();
-  fountainGroup.position.set(-9.2, 0.22, 12.2);
-  colliders.addCircle(-9.2, 12.2, 3.2);
-
-  const basinRim = new THREE.Mesh(new THREE.CylinderGeometry(3.15, 3.35, 0.55, 24), warmStoneMat);
-  basinRim.position.y = 0.28;
-  basinRim.receiveShadow = true;
-  fountainGroup.add(basinRim);
-
-  const waterPoolMat = new THREE.MeshPhysicalMaterial({
-    color: 0x06b6d4,
-    emissive: 0x0284c7,
-    emissiveIntensity: 0.45,
-    roughness: 0.06,
-    clearcoat: 1.0,
+  const civicFountain = buildRealisticFountain({
+    scale: 1.0,
+    includeOuterBasin: true,
+    includePlazaFurniture: true,
+    enablePointLight: true,
   });
-  const poolDisc = new THREE.Mesh(new THREE.CylinderGeometry(2.75, 2.75, 0.58, 24), waterPoolMat);
-  poolDisc.position.y = 0.29;
-  fountainGroup.add(poolDisc);
-
-  const midBowl = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 0.75, 0.45, 18), warmStoneMat);
-  midBowl.position.y = 1.25;
-  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.48, 2.1, 12), warmStoneMat);
-  stem.position.y = 1.1;
-  fountainGroup.add(stem, midBowl);
-
-  const sprayMat = new THREE.MeshBasicMaterial({
-    color: 0xe0f2fe,
-    transparent: true,
-    opacity: 0.78,
-  });
-  const sprayPlume = new THREE.Mesh(new THREE.ConeGeometry(0.65, 1.5, 10, 1, true), sprayMat);
-  sprayPlume.rotation.x = Math.PI;
-  sprayPlume.position.y = 2.4;
-  fountainGroup.add(sprayPlume);
-
-  // 4 Stone Park Benches framing the fountain
-  [0, Math.PI / 2, Math.PI, -Math.PI / 2].forEach((ba) => {
-    const bench = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.42, 0.65), woodMat);
-    bench.position.set(Math.cos(ba) * 4.2, 0.24, Math.sin(ba) * 4.2);
-    bench.rotation.y = -ba + Math.PI / 2;
-    bench.castShadow = true;
-    fountainGroup.add(bench);
-  });
-  root.add(fountainGroup);
+  civicFountain.group.position.set(-9.2, 0.22, 12.2);
+  colliders.addCircle(-9.2, 12.2, 3.65);
+  root.add(civicFountain.group);
 
   // Urban Skatepark & Shaded Fitness Gazebo at (-9.2, 0.22, 22.8)
   const skatePark = new THREE.Group();
@@ -345,71 +333,155 @@ export function buildCityFillers(
   root.add(artPlaza);
 
   // =========================================================================
-  // 5. VICE HELIPORT & COAST GUARD TOWER at (50.5, 0, -51.5) (NE Empty Corner)
+  // 5. VICE RESCUE HELIPAD at (50.5, 0, -51.5) (NE Empty Corner)
   // =========================================================================
-  const heliport = new THREE.Group();
-  heliport.position.set(50.5, 0, -51.5);
-  colliders.addBox(50.5, -51.5, 9.4, 9.4, 0);
+  const helipad = new THREE.Group();
+  helipad.position.set(50.5, 0, -51.5);
+  colliders.addBox(50.5, -51.5, 9.8, 9.8, 0);
 
-  const padBase = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.24, 9.2), slateMat);
-  padBase.position.y = 0.12;
-  padBase.receiveShadow = true;
-  heliport.add(padBase);
+  // Stepped Chamfered Concrete Plinth + Non-Skid Aviation Tarmac Deck
+  const padPlinth = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.24, 9.6), concreteMat);
+  padPlinth.position.y = 0.12;
+  padPlinth.receiveShadow = true;
+  padPlinth.castShadow = true;
 
+  const padTarmac = new THREE.Mesh(
+    new THREE.BoxGeometry(8.6, 0.08, 8.6),
+    new THREE.MeshStandardMaterial({
+      color: 0x1e2430,
+      roughness: 0.85,
+      metalness: 0.08,
+      normalMap: textures.roadNormal,
+      normalScale: new THREE.Vector2(0.35, 0.35),
+    })
+  );
+  padTarmac.position.y = 0.27;
+  padTarmac.receiveShadow = true;
+  helipad.add(padPlinth, padTarmac);
+
+  // Painted Aviation Aiming Circle (Yellow) + Crisp Touchdown "H" Markings
   const hRing = new THREE.Mesh(
-    new THREE.RingGeometry(3.2, 3.65, 28),
-    new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide })
+    new THREE.RingGeometry(3.15, 3.6, 36),
+    new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.55, side: THREE.DoubleSide })
   );
   hRing.rotation.x = -Math.PI / 2;
-  hRing.position.y = 0.255;
-  heliport.add(hRing);
+  hRing.position.y = 0.315;
+  helipad.add(hRing);
 
-  const hBarMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
-  const hLeft = new THREE.Mesh(new THREE.PlaneGeometry(0.45, 2.6), hBarMat);
+  const innerAimRing = new THREE.Mesh(
+    new THREE.RingGeometry(2.72, 2.86, 36),
+    new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.6, side: THREE.DoubleSide })
+  );
+  innerAimRing.rotation.x = -Math.PI / 2;
+  innerAimRing.position.y = 0.315;
+  helipad.add(innerAimRing);
+
+  const hBarMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.58 });
+  const hLeft = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 2.65), hBarMat);
   hLeft.rotation.x = -Math.PI / 2;
-  hLeft.position.set(-0.9, 0.26, 0);
-  const hRight = new THREE.Mesh(new THREE.PlaneGeometry(0.45, 2.6), hBarMat);
+  hLeft.position.set(-0.92, 0.318, 0);
+  const hRight = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 2.65), hBarMat);
   hRight.rotation.x = -Math.PI / 2;
-  hRight.position.set(0.9, 0.26, 0);
-  const hMid = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 0.45), hBarMat);
+  hRight.position.set(0.92, 0.318, 0);
+  const hMid = new THREE.Mesh(new THREE.PlaneGeometry(2.15, 0.46), hBarMat);
   hMid.rotation.x = -Math.PI / 2;
-  hMid.position.set(0, 0.26, 0);
-  heliport.add(hLeft, hRight, hMid);
+  hMid.position.set(0, 0.318, 0);
+  helipad.add(hLeft, hRight, hMid);
 
-  // Parked Coastal Rescue Helicopter on the Helipad
-  const heliBody = new THREE.Group();
-  heliBody.position.set(0, 0.95, 0);
-  heliBody.rotation.y = -0.6;
-  const fuse = new THREE.Mesh(
-    new THREE.SphereGeometry(1.15, 14, 12),
-    new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3 })
-  );
-  fuse.scale.set(0.95, 0.88, 1.55);
-  fuse.castShadow = true;
-  const canopyGlass = new THREE.Mesh(new THREE.SphereGeometry(0.96, 12, 10), glassMat);
-  canopyGlass.position.set(0, 0.15, 0.65);
-  const tailBoom = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.14, 0.26, 3.2, 8),
-    new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.4 })
-  );
-  tailBoom.rotation.x = Math.PI / 2;
-  tailBoom.position.set(0, 0.15, -2.35);
-  const skidMat = steelMat;
-  [-0.85, 0.85].forEach((sx) => {
-    const skid = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 3.0, 6), skidMat);
-    skid.rotation.x = Math.PI / 2;
-    skid.position.set(sx, -0.68, 0.1);
-    heliBody.add(skid);
+  // 12 Recessed Green Aviation Perimeter Beacon Lights around Touchdown Circle
+  const helipadBeaconMat = new THREE.MeshStandardMaterial({
+    color: 0x4ade80,
+    emissive: 0x22c55e,
+    emissiveIntensity: 1.6,
+    roughness: 0.2,
+  });
+  for (let b = 0; b < 12; b += 1) {
+    const ba = (b / 12) * Math.PI * 2;
+    const housing = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.17, 0.08, 10), slateMat);
+    housing.position.set(Math.cos(ba) * 3.95, 0.33, Math.sin(ba) * 3.95);
+    const lens = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 8), helipadBeaconMat);
+    lens.position.set(Math.cos(ba) * 3.95, 0.37, Math.sin(ba) * 3.95);
+    helipad.add(housing, lens);
+  }
+
+  // Safety Perimeter Bollards on Corners
+  const hazardYellowMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.42 });
+  [
+    [-4.45, -4.45],
+    [4.45, -4.45],
+    [-4.45, 4.45],
+    [4.45, 4.45],
+  ].forEach(([bx, bz]) => {
+    const bol = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.72, 8), hazardYellowMat);
+    bol.position.set(bx, 0.6, bz);
+    bol.castShadow = true;
+    helipad.add(bol);
   });
 
-  const mainRotor = new THREE.Group();
-  mainRotor.position.set(0, 1.15, 0);
-  const blade1 = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.04, 0.22), slateMat);
-  const blade2 = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.04, 5.6), slateMat);
-  mainRotor.add(blade1, blade2);
-  heliBody.add(fuse, canopyGlass, tailBoom, mainRotor);
-  heliport.add(heliBody);
-  root.add(heliport);
+  // Animated Orange-and-White Windsock on Galvanized Mast (NE Corner)
+  const windsockMast = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 3.9, 8), steelMat);
+  windsockMast.position.set(4.15, 2.15, -4.15);
+  windsockMast.castShadow = true;
+  const windsockPivot = new THREE.Group();
+  windsockPivot.position.set(4.15, 3.95, -4.15);
+  const sockOrangeMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.72 });
+  const sockWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.72 });
+  for (let seg = 0; seg < 4; seg += 1) {
+    const r0 = 0.22 - seg * 0.032;
+    const r1 = 0.188 - seg * 0.032;
+    const cone = new THREE.Mesh(
+      new THREE.CylinderGeometry(r1, r0, 0.28, 10, 1, true),
+      seg % 2 === 0 ? sockOrangeMat : sockWhiteMat
+    );
+    cone.rotation.z = -Math.PI / 2;
+    cone.position.set(0.28 + seg * 0.27, -seg * 0.025, 0);
+    windsockPivot.add(cone);
+  }
+  helipad.add(windsockMast, windsockPivot);
+
+  // Fire-Suppression Foam Cabinet & Illuminated "VICE RESCUE · HELIPAD H-01" Signboard (NW Corner)
+  const fireBox = new THREE.Mesh(
+    new THREE.BoxGeometry(0.95, 1.35, 0.55),
+    new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.42, metalness: 0.2 })
+  );
+  fireBox.position.set(-4.0, 0.92, -4.1);
+  fireBox.castShadow = true;
+  const signPostL = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.4, 8), steelMat);
+  signPostL.position.set(-2.5, 1.4, 4.35);
+  const signPostR = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.4, 8), steelMat);
+  signPostR.position.set(-0.1, 1.4, 4.35);
+  const helipadSignTex = textures.createSignTexture('COAST RESCUE · H-01', 'VICE HELIPAD', '#22C55E');
+  const helipadSign = new THREE.Mesh(
+    new THREE.BoxGeometry(2.8, 0.92, 0.14),
+    new THREE.MeshStandardMaterial({
+      map: helipadSignTex,
+      emissiveMap: helipadSignTex,
+      emissive: new THREE.Color(0xffffff),
+      emissiveIntensity: 0.45,
+      roughness: 0.35,
+    })
+  );
+  helipadSign.position.set(-1.3, 2.25, 4.35);
+  helipad.add(fireBox, signPostL, signPostR, helipadSign);
+
+  // Parked Multi-Part Coastal Rescue Helicopter on the Helipad
+  const rescueHeli = buildRealisticHelicopter({
+    livery: 'coastal_rescue',
+    scale: 0.92,
+  });
+  rescueHeli.group.position.set(0, 0.31, 0);
+  rescueHeli.group.rotation.y = -0.6;
+  helipad.add(rescueHeli.group);
+  root.add(helipad);
+
+  // Live Flying Executive Patrol Helicopter orbiting the Huge Downtown Infrastructure Tower
+  const patrolHeli = buildRealisticHelicopter({
+    livery: 'executive_patrol',
+    scale: 1.12,
+    withSearchlightCone: true,
+  });
+  patrolHeli.group.position.set(-19, 49, 19);
+  root.add(patrolHeli.group);
 
   // =========================================================================
   // 6. FOOTBALL FAN PAVILION (-84, 0, 50) + NORTH BEACH TIKI BAR + PIER GAZEBO + SOUTH BEACH CABANAS
@@ -538,7 +610,7 @@ export function buildCityFillers(
     root.add(cabana);
   });
 
-  const update = (elapsed: number) => {
+  const update = (elapsed: number, nightFactor = 0.35) => {
     // Rotate Ferris Wheel gently and keep every passenger gondola upright
     const wheelAngle = elapsed * 0.24;
     wheelRotor.rotation.z = wheelAngle;
@@ -546,10 +618,26 @@ export function buildCityFillers(
       gondolas[i].rotation.z = -wheelAngle + Math.sin(elapsed * 1.4 + i) * 0.03;
     }
 
-    // Idle spin on Rescue Helicopter rotor & Fountain spray shimmer
-    mainRotor.rotation.y = elapsed * 2.4;
-    const sprayScale = 0.92 + Math.sin(elapsed * 6.5) * 0.14;
-    sprayPlume.scale.set(1, sprayScale, 1);
+    // Multi-tiered Civic Park Fountain water arcs, ripples & droplets
+    civicFountain.update(elapsed, nightFactor);
+
+    // Idle spin on Rescue Helicopter + Windsock breeze & Helipad perimeter beacons
+    rescueHeli.update(elapsed, 0.45, nightFactor);
+    windsockPivot.rotation.y = 0.45 + Math.sin(elapsed * 2.2) * 0.22;
+    windsockPivot.rotation.z = Math.sin(elapsed * 5.4) * 0.08;
+    helipadBeaconMat.emissiveIntensity = (1.1 + nightFactor * 2.4) * (0.75 + Math.sin(elapsed * 3.4) * 0.25);
+    patrolHeli.update(elapsed, 1.0, nightFactor);
+
+    const orbitT = elapsed * 0.22;
+    const rx = 39;
+    const rz = 35;
+    const hx = -19 + Math.cos(orbitT) * rx;
+    const hz = -19 + Math.sin(orbitT) * rz;
+    const hy = 49.5 + Math.sin(elapsed * 0.65) * 2.4;
+    const vx = -Math.sin(orbitT) * rx;
+    const vz = Math.cos(orbitT) * rz;
+    patrolHeli.group.position.set(hx, hy, hz);
+    patrolHeli.group.rotation.set(0.11, Math.atan2(vx, vz), -0.18, 'YXZ');
 
     // Gentle rotation of modern art sculpture
     kineticKnot.rotation.y = elapsed * 0.55;

@@ -229,8 +229,12 @@ export class CityColliderRegistry {
       }
     }
 
-    // Allow walking onto the sandy beach strip, West Outer Blvd, and mountain waterfall overlook plaza
-    actor.x = THREE.MathUtils.clamp(actor.x, -110, 86.2);
+    // Allow walking onto the sandy beach strip, West Outer Blvd, mountain waterfall overlook plaza, and Port Quay / Finger Piers
+    const onPortPier =
+      (actor.z >= 75.3 && actor.z <= 79.1) || (actor.z >= 98.9 && actor.z <= 102.7);
+    const inPortQuay = actor.z >= 73.8 && actor.z <= 104.2;
+    const maxPedX = onPortPier ? 118.2 : inPortQuay ? 88.2 : 86.2;
+    actor.x = THREE.MathUtils.clamp(actor.x, -110, maxPedX);
     actor.z = THREE.MathUtils.clamp(actor.z, -144.5, 119);
     return hit;
   }

@@ -8,6 +8,7 @@ import {
   ChevronUp,
   Compass,
   Download,
+  Eye,
   Footprints,
   Map as MapIcon,
   Moon,
@@ -627,6 +628,22 @@ export function CityPortfolioViewport({
   const autoRoutePhaseRef = useRef<'main_loop' | 'entering_branch' | 'exiting_branch'>('main_loop');
   const autoWaypointsRef = useRef<[number, number][]>([]);
   const autoWaypointIdxRef = useRef<number>(0);
+  const camYawOffsetRef = useRef<number>(0);
+  const camPitchRef = useRef<number>(-0.19);
+  const suppressNextClickRef = useRef<boolean>(false);
+
+  const adjustCameraLook = (dYaw: number, dPitch: number) => {
+    let nextYaw = camYawOffsetRef.current + dYaw;
+    while (nextYaw > Math.PI) nextYaw -= Math.PI * 2;
+    while (nextYaw < -Math.PI) nextYaw += Math.PI * 2;
+    camYawOffsetRef.current = nextYaw;
+    camPitchRef.current = THREE.MathUtils.clamp(camPitchRef.current + dPitch, -0.82, 1.25);
+  };
+
+  const resetCameraLook = () => {
+    camYawOffsetRef.current = 0;
+    camPitchRef.current = -0.19;
+  };
 
   const toggleAmbientAudio = () => {
     const nextMuted = !ambientMuted;
@@ -752,8 +769,14 @@ export function CityPortfolioViewport({
         return;
       }
       keysRef.current[e.code] = true;
+      if (e.code === 'PageUp' || e.code === 'PageDown') {
+        e.preventDefault();
+      }
       if (e.key.toLowerCase() === 'h') {
         setIsDockOpen((prev) => !prev);
+      }
+      if (e.code === 'KeyR' && !e.repeat) {
+        resetCameraLook();
       }
       if (e.code === 'KeyF' && !e.repeat) {
         if (phaseRef.current === 'driving') {
@@ -1007,6 +1030,8 @@ export function CityPortfolioViewport({
     renderer.setSize(width, height);
     renderer.shadowMap.enabled = !isSoftwareGl;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.domElement.style.touchAction = 'none';
+    renderer.domElement.style.cursor = 'grab';
     mount.appendChild(renderer.domElement);
 
     const onLost = (e: Event) => {
@@ -1037,20 +1062,21 @@ export function CityPortfolioViewport({
     const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x334155, 1.25);
     scene.add(hemi);
 
-    const sunLight = new THREE.DirectionalLight(0xfff4d6, 2.6);
+    const sunLight = new THREE.DirectionalLight(0xfff4d6, 2.75);
     sunLight.position.set(78, 38, -28);
     sunLight.castShadow = !isSoftwareGl;
-    sunLight.shadow.mapSize.width = 1024;
-    sunLight.shadow.mapSize.height = 1024;
+    sunLight.shadow.mapSize.width = 2048;
+    sunLight.shadow.mapSize.height = 2048;
     sunLight.shadow.camera.near = 5;
-    sunLight.shadow.camera.far = 210;
-    sunLight.shadow.camera.left = -76;
-    sunLight.shadow.camera.right = 76;
-    sunLight.shadow.camera.top = 76;
-    sunLight.shadow.camera.bottom = -76;
-    sunLight.shadow.bias = -0.0005;
+    sunLight.shadow.camera.far = 230;
+    sunLight.shadow.camera.left = -68;
+    sunLight.shadow.camera.right = 68;
+    sunLight.shadow.camera.top = 68;
+    sunLight.shadow.camera.bottom = -68;
+    sunLight.shadow.bias = -0.0004;
     sunLight.shadow.normalBias = 0.02;
     scene.add(sunLight);
+    scene.add(sunLight.target);
 
     const rimLight = new THREE.DirectionalLight(0xbae6fd, 0.55);
     rimLight.position.set(-56, 26, 40);
@@ -1090,10 +1116,59 @@ export function CityPortfolioViewport({
       renderer.compile(scene, camera);
     }
 
+    // Pointer drag camera look (vertical sky/ground pitch + horizontal 360 orbit)
+    let isDraggingLook = false;
+    let dragPointerId = -1;
+    let dragStartX = 0;
+    let dragStartY = 0;
+    let dragLastX = 0;
+    let dragLastY = 0;
+
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      isDraggingLook = true;
+      dragPointerId = e.pointerId;
+      dragStartX = e.clientX;
+      dragStartY = e.clientY;
+      dragLastX = e.clientX;
+      dragLastY = e.clientY;
+      suppressNextClickRef.current = false;
+      renderer.domElement.style.cursor = 'grabbing';
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (!isDraggingLook || e.pointerId !== dragPointerId) return;
+      const dx = e.clientX - dragLastX;
+      const dy = e.clientY - dragLastY;
+      dragLastX = e.clientX;
+      dragLastY = e.clientY;
+      if (Math.hypot(e.clientX - dragStartX, e.clientY - dragStartY) > 6) {
+        suppressNextClickRef.current = true;
+      }
+      // Dragging up/down tilts smoothly from ground (-0.82 rad) high into the sky (+1.25 rad)
+      adjustCameraLook(-dx * 0.0058, -dy * 0.0052);
+    };
+
+    const onPointerUp = (e: PointerEvent) => {
+      if (e.pointerId !== dragPointerId) return;
+      isDraggingLook = false;
+      dragPointerId = -1;
+      renderer.domElement.style.cursor = 'grab';
+    };
+
+    renderer.domElement.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
+
     // Raycast click on 3D buildings to drive directly to that district
     const raycaster = new THREE.Raycaster();
     raycaster.layers.set(1);
     const onCanvasClick = (e: MouseEvent) => {
+      if (suppressNextClickRef.current) {
+        suppressNextClickRef.current = false;
+        return;
+      }
       const rect = renderer.domElement.getBoundingClientRect();
       _rayMouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       _rayMouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
@@ -1209,26 +1284,33 @@ export function CityPortfolioViewport({
       hemi.intensity = samplePeriodicScalar(currentTimeOfDay, 1.25, 1.35, 0.9, 0.64, 1.0);
 
       samplePeriodicVec3(currentTimeOfDay, _sunPos0, _sunPos1, _sunPos2, _sunPos3, _sunPos4, _todSunDir);
-      sunLight.position.copy(_todSunDir);
+      const snapX = Math.round(actorX * 2) * 0.5;
+      const snapZ = Math.round(actorZ * 2) * 0.5;
+      sunLight.target.position.set(snapX, 0, snapZ);
+      sunLight.target.updateMatrixWorld();
+      sunLight.position.set(snapX + _todSunDir.x, _todSunDir.y, snapZ + _todSunDir.z);
       samplePeriodicColor(currentTimeOfDay, _cSun0, _cSun1, _cSun2, _cSun3, _cSun4, _todSunColor);
       sunLight.color.copy(_todSunColor);
-      sunLight.intensity = samplePeriodicScalar(currentTimeOfDay, 2.6, 2.8, 2.2, 1.05, 1.85);
+      sunLight.intensity = samplePeriodicScalar(currentTimeOfDay, 2.75, 2.95, 2.25, 1.05, 1.9);
 
       samplePeriodicColor(currentTimeOfDay, _cRim0, _cRim1, _cRim2, _cRim3, _cRim4, _todRimColor);
       rimLight.color.copy(_todRimColor);
-      rimLight.intensity = samplePeriodicScalar(currentTimeOfDay, 0.55, 0.5, 1.1, 1.35, 0.9);
+      rimLight.intensity = samplePeriodicScalar(currentTimeOfDay, 0.58, 0.52, 1.12, 1.38, 0.92);
 
       renderer.toneMappingExposure = samplePeriodicScalar(
         currentTimeOfDay,
-        1.04,
+        1.05,
         1.02,
-        1.12,
-        1.22,
+        1.14,
+        1.24,
         1.08
       );
 
       cityWorld.skyMat.uniforms.uTimeOfDay.value = currentTimeOfDay;
       cityWorld.skyMat.uniforms.uSunDir.value.copy(_todSunDir).normalize();
+      if (cityWorld.skyMat.uniforms.uElapsed) {
+        cityWorld.skyMat.uniforms.uElapsed.value = elapsed;
+      }
 
       samplePeriodicColor(
         currentTimeOfDay,
@@ -1277,11 +1359,7 @@ export function CityPortfolioViewport({
       textures.waterfallTex.offset.y = (elapsed * 0.9) % 1;
       cityWorld.foamMesh.position.x = 87.2 + Math.sin(elapsed * 1.1) * 0.55;
 
-      for (let m = 0; m < cityWorld.waterfallMists.length; m += 1) {
-        const mist = cityWorld.waterfallMists[m];
-        const pulse = 1 + Math.sin(elapsed * 3.0 + m * 1.3) * 0.14;
-        mist.scale.set(pulse, pulse, 1);
-      }
+      cityWorld.updateWaterfalls(elapsed, nightLampFactor);
 
       // Animate sailboats gently bobbing offshore
       for (let b = 0; b < cityWorld.boats.length; b += 1) {
@@ -1322,8 +1400,10 @@ export function CityPortfolioViewport({
       cityWorld.updateCricket(elapsed);
       cityWorld.updateFootball(elapsed);
       cityWorld.updateBaseball(elapsed);
-      cityWorld.updateFillers(elapsed);
-      cityWorld.updateGardenAndBins(elapsed);
+      cityWorld.updateFillers(elapsed, nightLampFactor);
+      cityWorld.updateGardenAndBins(elapsed, nightLampFactor);
+      cityWorld.updateMegaTower(elapsed, nightLampFactor);
+      cityWorld.updatePortAndWaterPark(elapsed, nightLampFactor);
 
       // Diverse 4-Lane Boulevard Traffic Cars (same-dir CW fast lane + opposing CCW lanes; yield to vehicles ahead & player)
       const trafficCount = cityWorld.trafficCars.length;
@@ -1670,6 +1750,44 @@ export function CityPortfolioViewport({
         audioRef.current.updateTelemetry(curSpdKmh, nightLampFactor, isDrv);
       }
 
+      // Continuous Keyboard Look Controls (I / PageUp = Sky Up, K / PageDown = Ground Down, J / L = Orbit)
+      const lookKeys = keysRef.current;
+      const keyPitch =
+        (lookKeys['KeyI'] || lookKeys['PageUp'] ? 1 : 0) -
+        (lookKeys['KeyK'] || lookKeys['PageDown'] ? 1 : 0);
+      const keyYaw = (lookKeys['KeyJ'] ? 1 : 0) - (lookKeys['KeyL'] ? 1 : 0);
+      if (keyPitch !== 0 || keyYaw !== 0) {
+        adjustCameraLook(keyYaw * 1.9 * dt, keyPitch * 1.35 * dt);
+      }
+
+      const computeFreeLookGoals = (
+        pivotX: number,
+        pivotY: number,
+        pivotZ: number,
+        groundY: number,
+        baseAzimuth: number,
+        baseDist: number,
+        defaultRayLen: number
+      ) => {
+        const az = baseAzimuth + camYawOffsetRef.current;
+        const elev = camPitchRef.current;
+        const cosE = Math.cos(elev);
+        const sinE = Math.sin(elev);
+        const dirX = Math.sin(az) * cosE;
+        const dirY = sinE;
+        const dirZ = Math.cos(az) * cosE;
+        const skyPull = elev > 0 ? 1 - Math.min(0.45, elev * 0.36) : 1;
+        const effDist = baseDist * skyPull;
+        const camY = Math.max(groundY + 0.65, pivotY - sinE * effDist);
+        _camGoalPos.set(pivotX - dirX * effDist, camY, pivotZ - dirZ * effDist);
+        const rayDist = elev > 0 ? defaultRayLen + elev * 24.0 : defaultRayLen;
+        _camGoalLook.set(
+          pivotX + dirX * rayDist,
+          Math.max(groundY - 6.0, pivotY + dirY * rayDist),
+          pivotZ + dirZ * rayDist
+        );
+      };
+
       if (currentPhase === 'before_city') {
         cinematicClockRef.current += dt;
         const approachT = Math.min(1, cinematicClockRef.current / 32);
@@ -1726,8 +1844,7 @@ export function CityPortfolioViewport({
         manRig.leftArm.rotation.x = Math.sin(elapsed * 1.6) * 0.05;
         manRig.head.rotation.y = Math.sin(elapsed * 1.2) * 0.15;
 
-        _camGoalPos.set(39.4, 2.85, 25.8);
-        _camGoalLook.set(47.4, 1.35, 20.2);
+        computeFreeLookGoals(47.4, 1.65, 20.2, 0.16, 2.18, 9.7, 3.0);
       } else if (currentPhase === 'walking_to_car') {
         const car = carStateRef.current;
         const doorX = car.x + Math.cos(car.heading) * 1.55;
@@ -1899,18 +2016,8 @@ export function CityPortfolioViewport({
           }
         }
 
-        // Smooth 3rd-person over-shoulder walking camera
-        _carForward.set(Math.sin(man.heading), 0, Math.cos(man.heading));
-        _camGoalPos.set(
-          man.x - _carForward.x * 5.2,
-          manGroundY + 2.55,
-          man.z - _carForward.z * 5.2
-        );
-        _camGoalLook.set(
-          man.x + _carForward.x * 3.0,
-          manGroundY + 1.32,
-          man.z + _carForward.z * 3.0
-        );
+        // Smooth 3rd-person over-shoulder walking camera with full sky-to-ground free-look
+        computeFreeLookGoals(man.x, manGroundY + 1.56, man.z, manGroundY, man.heading, 5.4, 3.2);
 
         hudSpeedTimer += dt;
         if (hudSpeedTimer > 0.12) {
@@ -2381,7 +2488,7 @@ export function CityPortfolioViewport({
           p.rotation.y = car.steer * 0.65;
         });
 
-        // GTA Third-Person Chase Camera (frames the front-placed 3D Section Name cleanly ahead of the car)
+        // GTA Third-Person Chase Camera with full sky-to-ground free-look
         const distToArrival = Math.hypot(
           arrival3D.anchorPos.x - car.x,
           arrival3D.anchorPos.z - car.z
@@ -2393,17 +2500,9 @@ export function CityPortfolioViewport({
             ? 1
             : 0;
 
-        _carForward.set(Math.sin(car.heading), 0, Math.cos(car.heading));
-        const camBackDist = showcaseBlend ? 9.8 : 8.8;
-        const camHeight = showcaseBlend ? 3.85 : 3.7;
-        _tmpVec.copy(_carForward).multiplyScalar(-camBackDist);
-        _camGoalPos.set(car.x + _tmpVec.x, carGroundY + camHeight, car.z + _tmpVec.z);
-        _camGoalLook.set(
-          car.x + _carForward.x * 4.2,
-          carGroundY + 1.2,
-          car.z + _carForward.z * 4.2
-        );
-        if (showcaseBlend) {
+        const camBackDist = showcaseBlend ? 9.8 : 9.1;
+        computeFreeLookGoals(car.x, carGroundY + 1.86, car.z, carGroundY, car.heading, camBackDist, 4.0);
+        if (showcaseBlend && Math.abs(camYawOffsetRef.current) < 0.25 && camPitchRef.current < 0.15) {
           _camGoalLook.lerp(arrival3D.anchorPos, 0.48);
         }
 
@@ -2447,6 +2546,10 @@ export function CityPortfolioViewport({
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
       window.removeEventListener('resize', onResize);
+      renderer.domElement.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
       renderer.domElement.removeEventListener('click', onCanvasClick);
       renderer.domElement.removeEventListener('webglcontextlost', onLost);
       renderer.domElement.removeEventListener('webglcontextrestored', onRestored);
@@ -2940,53 +3043,91 @@ export function CityPortfolioViewport({
         </div>
       )}
 
-      {/* On-Screen Touch / Mouse Movement Pad when in Manual Drive or On Foot */}
-      {((phase === 'driving' && driveMode === 'manual') || phase === 'on_foot') && (
+      {/* On-Screen Touch / Mouse Movement + Sky/Ground Camera Look Pad */}
+      {((phase === 'driving' && driveMode === 'manual') || phase === 'on_foot' || (phase === 'driving' && driveMode === 'autopilot')) && (
         <div className="absolute bottom-24 left-5 z-20 bg-[#0C0F17]/92 border border-zinc-700/80 rounded-xl p-3 text-white space-y-2 select-none">
-          <div className="text-[10px] font-mono text-zinc-400 text-center">
-            {phase === 'on_foot'
-              ? 'WASD WALK · SHIFT SPRINT · F BOARD'
-              : 'WASD / ARROWS · SHIFT NITRO · F EXIT'}
-          </div>
-          <div className="grid grid-cols-3 gap-1.5 w-32">
-            <div />
-            <button
-              type="button"
-              onPointerDown={() => (keysRef.current['KeyW'] = true)}
-              onPointerUp={() => (keysRef.current['KeyW'] = false)}
-              onPointerLeave={() => (keysRef.current['KeyW'] = false)}
-              className="h-9 rounded-md bg-zinc-800 hover:bg-zinc-700 active:bg-rose-600 text-xs font-mono"
-            >
-              W
-            </button>
-            <div />
-            <button
-              type="button"
-              onPointerDown={() => (keysRef.current['KeyA'] = true)}
-              onPointerUp={() => (keysRef.current['KeyA'] = false)}
-              onPointerLeave={() => (keysRef.current['KeyA'] = false)}
-              className="h-9 rounded-md bg-zinc-800 hover:bg-zinc-700 active:bg-rose-600 text-xs font-mono"
-            >
-              A
-            </button>
-            <button
-              type="button"
-              onPointerDown={() => (keysRef.current['KeyS'] = true)}
-              onPointerUp={() => (keysRef.current['KeyS'] = false)}
-              onPointerLeave={() => (keysRef.current['KeyS'] = false)}
-              className="h-9 rounded-md bg-zinc-800 hover:bg-zinc-700 active:bg-rose-600 text-xs font-mono"
-            >
-              S
-            </button>
-            <button
-              type="button"
-              onPointerDown={() => (keysRef.current['KeyD'] = true)}
-              onPointerUp={() => (keysRef.current['KeyD'] = false)}
-              onPointerLeave={() => (keysRef.current['KeyD'] = false)}
-              className="h-9 rounded-md bg-zinc-800 hover:bg-zinc-700 active:bg-rose-600 text-xs font-mono"
-            >
-              D
-            </button>
+          {((phase === 'driving' && driveMode === 'manual') || phase === 'on_foot') && (
+            <>
+              <div className="text-[10px] font-mono text-zinc-400 text-center">
+                {phase === 'on_foot'
+                  ? 'WASD WALK · SHIFT SPRINT · F BOARD'
+                  : 'WASD / ARROWS · SHIFT NITRO · F EXIT'}
+              </div>
+              <div className="grid grid-cols-3 gap-1.5 w-32 mx-auto">
+                <div />
+                <button
+                  type="button"
+                  onPointerDown={() => (keysRef.current['KeyW'] = true)}
+                  onPointerUp={() => (keysRef.current['KeyW'] = false)}
+                  onPointerLeave={() => (keysRef.current['KeyW'] = false)}
+                  className="h-9 rounded-md bg-zinc-800 hover:bg-zinc-700 active:bg-rose-600 text-xs font-mono"
+                >
+                  W
+                </button>
+                <div />
+                <button
+                  type="button"
+                  onPointerDown={() => (keysRef.current['KeyA'] = true)}
+                  onPointerUp={() => (keysRef.current['KeyA'] = false)}
+                  onPointerLeave={() => (keysRef.current['KeyA'] = false)}
+                  className="h-9 rounded-md bg-zinc-800 hover:bg-zinc-700 active:bg-rose-600 text-xs font-mono"
+                >
+                  A
+                </button>
+                <button
+                  type="button"
+                  onPointerDown={() => (keysRef.current['KeyS'] = true)}
+                  onPointerUp={() => (keysRef.current['KeyS'] = false)}
+                  onPointerLeave={() => (keysRef.current['KeyS'] = false)}
+                  className="h-9 rounded-md bg-zinc-800 hover:bg-zinc-700 active:bg-rose-600 text-xs font-mono"
+                >
+                  S
+                </button>
+                <button
+                  type="button"
+                  onPointerDown={() => (keysRef.current['KeyD'] = true)}
+                  onPointerUp={() => (keysRef.current['KeyD'] = false)}
+                  onPointerLeave={() => (keysRef.current['KeyD'] = false)}
+                  className="h-9 rounded-md bg-zinc-800 hover:bg-zinc-700 active:bg-rose-600 text-xs font-mono"
+                >
+                  D
+                </button>
+              </div>
+            </>
+          )}
+
+          <div className="border-t border-zinc-800 pt-2 space-y-1.5">
+            <div className="flex items-center justify-center gap-1 text-[10px] font-mono text-sky-300">
+              <Eye className="w-3 h-3" />
+              <span>DRAG / I·K LOOK SKY &amp; DOWN</span>
+            </div>
+            <div className="flex items-center justify-center gap-1.5">
+              <button
+                type="button"
+                onPointerDown={() => (keysRef.current['KeyI'] = true)}
+                onPointerUp={() => (keysRef.current['KeyI'] = false)}
+                onPointerLeave={() => (keysRef.current['KeyI'] = false)}
+                className="px-2.5 py-1 rounded-md bg-zinc-800 hover:bg-sky-600/80 text-[11px] font-mono transition-colors"
+              >
+                Sky ↑
+              </button>
+              <button
+                type="button"
+                onClick={resetCameraLook}
+                className="px-2 py-1 rounded-md bg-zinc-800 hover:bg-zinc-700 text-[11px] font-mono text-zinc-300 transition-colors"
+              >
+                Reset (R)
+              </button>
+              <button
+                type="button"
+                onPointerDown={() => (keysRef.current['KeyK'] = true)}
+                onPointerUp={() => (keysRef.current['KeyK'] = false)}
+                onPointerLeave={() => (keysRef.current['KeyK'] = false)}
+                className="px-2.5 py-1 rounded-md bg-zinc-800 hover:bg-sky-600/80 text-[11px] font-mono transition-colors"
+              >
+                Down ↓
+              </button>
+            </div>
           </div>
         </div>
       )}

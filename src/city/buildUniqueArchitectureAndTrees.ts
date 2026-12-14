@@ -57,25 +57,31 @@ export function buildUniqueDistrictLandmark(
 
   const darkSlateMat = new THREE.MeshStandardMaterial({
     color: 0x1a1f2c,
-    roughness: 0.7,
+    roughness: 0.72,
     metalness: 0.18,
+    normalMap: textures.concreteNormal,
+    normalScale: new THREE.Vector2(0.3, 0.3),
   });
   const warmStoneMat = new THREE.MeshStandardMaterial({
     color: 0xe7e0d2,
-    roughness: 0.62,
-    metalness: 0.06,
+    roughness: 0.65,
+    metalness: 0.05,
+    normalMap: textures.concreteNormal,
+    normalScale: new THREE.Vector2(0.32, 0.32),
   });
   const brushedSteelMat = new THREE.MeshStandardMaterial({
     color: 0xcbd5e1,
-    roughness: 0.32,
-    metalness: 0.78,
+    roughness: 0.28,
+    metalness: 0.82,
+    envMapIntensity: 1.25,
   });
   const glassMat = new THREE.MeshPhysicalMaterial({
     color: 0x162436,
-    roughness: 0.08,
-    metalness: 0.45,
+    roughness: 0.06,
+    metalness: 0.48,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.06,
+    clearcoatRoughness: 0.05,
+    envMapIntensity: 1.4,
   });
   const teakMat = new THREE.MeshStandardMaterial({
     color: 0x854d27,
@@ -574,11 +580,7 @@ export function buildDiverseCitySkyline(
   windowMats?: THREE.MeshStandardMaterial[]
 ) {
   const specs: SkylineBuildingSpec[] = [
-    // NW Financial High-Rises (tall sleek cylinders, twin skybridge, prism towers)
-    { x: -26.5, z: -26.5, w: 6.8, h: 27, d: 6.8, tint: 0x93c5fd, rotY: 0, archetype: 'cylinder' },
-    { x: -11.5, z: -26.5, w: 7.0, h: 35, d: 7.0, tint: 0xf8fafc, rotY: Math.PI / 4, archetype: 'twinBridge' },
-    { x: -26.5, z: -11.5, w: 6.6, h: 22, d: 6.6, tint: 0xc4b5fd, rotY: 0.4, archetype: 'prism' },
-    { x: -11.5, z: -11.5, w: 6.8, h: 30, d: 6.8, tint: 0x99f6e4, rotY: 0, archetype: 'cylinder' },
+    // NW Downtown Block (-19, -19) is occupied by the 86m Vice Apex Mega-Tower landmark
 
     // NE Vice Art Deco Hotels & Boutique Mid-Rises
     { x: 11.5, z: -26.5, w: 6.8, h: 19, d: 6.8, tint: 0xfda4af, rotY: 0, archetype: 'artDeco' },
@@ -617,21 +619,31 @@ export function buildDiverseCitySkyline(
     });
   }
 
-  const podiumMat = new THREE.MeshStandardMaterial({ color: 0x1e222e, roughness: 0.68 });
+  const podiumMat = new THREE.MeshStandardMaterial({
+    color: 0x1e222e,
+    roughness: 0.72,
+    normalMap: textures.concreteNormal,
+    normalScale: new THREE.Vector2(0.3, 0.3),
+  });
   const glassTowerMat = new THREE.MeshStandardMaterial({
     map: textures.skyscraperAlbedo,
+    roughnessMap: textures.skyscraperRoughness,
     emissiveMap: textures.skyscraperEmissive,
     emissive: new THREE.Color(0xffffff),
     emissiveIntensity: 0.88,
-    roughness: 0.2,
-    metalness: 0.7,
+    roughness: 0.88,
+    metalness: 0.68,
+    envMapIntensity: 1.4,
   });
   const plasterMat = new THREE.MeshStandardMaterial({
     map: textures.skyscraperAlbedo,
+    roughnessMap: textures.skyscraperRoughness,
+    normalMap: textures.concreteNormal,
+    normalScale: new THREE.Vector2(0.28, 0.28),
     emissiveMap: textures.skyscraperEmissive,
     emissive: new THREE.Color(0xfef3c7),
     emissiveIntensity: 0.42,
-    roughness: 0.58,
+    roughness: 0.72,
     metalness: 0.14,
   });
   if (windowMats) {
@@ -868,13 +880,13 @@ export function buildMultiSpeciesTrees(
     if (!nearEastBuilding) {
       palmSpots.push([54.5, z]); // Ocean boardwalk coconut trees
     }
-    if (Math.abs(z - 20) > 3.5) {
-      palmSpots.push([60.8, z]); // Beach sand coconut fringe
+    if (Math.abs(z - 20) > 3.5 && z < 44.5) {
+      palmSpots.push([60.8, z]); // Beach sand coconut fringe (clear of Splash Cove Water Park)
     }
   }
   // Flank Home Villa & Return Parking cleanly without blocking stalls
   palmSpots.push([54.8, 27.5]);
-  [-50, -34, -22, 29, 43, 56].forEach((bz) => {
+  [-50, -34, -22, 29, 43].forEach((bz) => {
     palmSpots.push([64.5, bz]);
   });
   // South Beach Coconut Trees (along southern shore z = 121.5 south of shifted Cricket Road)
