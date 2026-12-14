@@ -9,10 +9,14 @@ import {
   Compass,
   Download,
   Footprints,
+  Map as MapIcon,
   Moon,
   Navigation,
   ParkingSquare,
+  RotateCcw,
+  SkipForward,
   SlidersHorizontal,
+  Sparkles,
   Sun,
   Sunrise,
   Sunset,
@@ -34,7 +38,13 @@ import { buildCharacterGroup, buildSportsCarGroup } from '../city/buildCharacter
 import { buildSectionArrival3D } from '../city/buildSectionArrival3D';
 import { PortfolioData, ProjectCaseStudy } from '../types/portfolio';
 import { DistrictPanelModal } from './DistrictPanelModal';
-import { DEFAULT_RESUME_FILENAME, getResumeDownloadHref } from '../utils/downloadResume';
+import { CityMapModal } from './CityMapModal';
+import { ProceduralCityAudio } from '../utils/cityAudio';
+import {
+  DEFAULT_RESUME_FILENAME,
+  getResumeDownloadHref,
+  handleResumeAnchorClick,
+} from '../utils/downloadResume';
 
 // Module-scope reusable math & time-of-day helpers (Zero GC in render loop)
 const _camGoalPos = new THREE.Vector3();
@@ -550,6 +560,8 @@ interface CityPortfolioViewportProps {
   onSelectProject: (project: ProjectCaseStudy) => void;
   onOpenCustomize: () => void;
   onOpenResume: () => void;
+  onActiveDistrictChange?: (id: DistrictId) => void;
+  onCinematicModeChange?: (isFullscreenCinematic: boolean) => void;
 }
 
 export function CityPortfolioViewport({
@@ -558,10 +570,12 @@ export function CityPortfolioViewport({
   onSelectProject,
   onOpenCustomize,
   onOpenResume,
+  onActiveDistrictChange,
+  onCinematicModeChange,
 }: CityPortfolioViewportProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
 
-  const [phase, setPhase] = useState<CharacterPhase>('intro');
+  const [phase, setPhase] = useState<CharacterPhase>('before_city');
   const [driveMode, setDriveMode] = useState<DriveMode>('autopilot');
   const [activeDistrict, setActiveDistrict] = useState<DistrictId | null>(null);
   const [targetDistrict, setTargetDistrict] = useState<DistrictId>('about');
@@ -570,17 +584,24 @@ export function CityPortfolioViewport({
   const [voiceActive, setVoiceActive] = useState<boolean>(false);
   const [contextLost, setContextLost] = useState<boolean>(false);
   const [visitedDistricts, setVisitedDistricts] = useState<DistrictId[]>(['home']);
-  const [timePhaseLabel, setTimePhaseLabel] = useState<string>('Morning');
+  const [timePhaseLabel, setTimePhaseLabel] = useState<string>('Golden Sunset');
   const [returningToLot, setReturningToLot] = useState<boolean>(false);
   const [parkedAtFinish, setParkedAtFinish] = useState<boolean>(false);
+  const [ambientMuted, setAmbientMuted] = useState<boolean>(true);
+  const [isMapOpen, setIsMapOpen] = useState<boolean>(false);
 
   // Mutable simulation refs accessed cleanly inside WebGL tick loop
-  const phaseRef = useRef<CharacterPhase>('intro');
+  const phaseRef = useRef<CharacterPhase>('before_city');
   const driveModeRef = useRef<DriveMode>('autopilot');
   const targetDistrictRef = useRef<DistrictId>('about');
   const activeDistrictRef = useRef<DistrictId | null>(null);
   const keysRef = useRef<Record<string, boolean>>({});
   const boardingProgressRef = useRef<number>(0);
+  const cinematicClockRef = useRef<number>(0);
+  const enteringProgressRef = useRef<number>(0);
+  const afterClockRef = useRef<number>(0);
+  const audioRef = useRef<ProceduralCityAudio | null>(null);
+  const userChoseMuteRef = useRef<boolean>(false);
   const carStateRef = useRef({
     x: 46.8,
     z: 20,
@@ -606,6 +627,74 @@ export function CityPortfolioViewport({
   const autoRoutePhaseRef = useRef<'main_loop' | 'entering_branch' | 'exiting_branch'>('main_loop');
   const autoWaypointsRef = useRef<[number, number][]>([]);
   const autoWaypointIdxRef = useRef<number>(0);
+
+  const toggleAmbientAudio = () => {
+    const nextMuted = !ambientMuted;
+    userChoseMuteRef.current = nextMuted;
+    if (!audioRef.current) {
+      audioRef.current = new ProceduralCityAudio();
+    }
+    audioRef.current.setMuted(nextMuted);
+    setAmbientMuted(nextMuted);
+  };
+
+  const enableAudioOnEntryIfAllowed = () => {
+    if (userChoseMuteRef.current) return;
+    if (!audioRef.current) {
+      audioRef.current = new ProceduralCityAudio();
+    }
+    audioRef.current.setMuted(false);
+    setAmbientMuted(false);
+  };
+
+  const enterTheCity = () => {
+    enableAudioOnEntryIfAllowed();
+    enteringProgressRef.current = 0;
+    phaseRef.current = 'entering_city';
+    setPhase('entering_city');
+  };
+
+  const skipToCityIntro = () => {
+    phaseRef.current = 'intro';
+    setPhase('intro');
+    setActiveDistrict(null);
+    activeDistrictRef.current = null;
+  };
+
+  const startNightFinale = () => {
+    setActiveDistrict(null);
+    activeDistrictRef.current = null;
+    setParkedAtFinish(false);
+    parkedAtFinishRef.current = false;
+    setIsMapOpen(false);
+    isReturningHomeRef.current = false;
+    setReturningToLot(false);
+    carStateRef.current.speed = 0;
+    afterClockRef.current = 0;
+    phaseRef.current = 'after_city';
+    setPhase('after_city');
+  };
+
+  const exploreAgainFromFinale = () => {
+    setActiveDistrict(null);
+    activeDistrictRef.current = null;
+    setParkedAtFinish(false);
+    parkedAtFinishRef.current = false;
+    suppressParkModalRef.current = true;
+    isReturningHomeRef.current = false;
+    setReturningToLot(false);
+    carStateRef.current.x = 46.8;
+    carStateRef.current.z = 20;
+    carStateRef.current.heading = Math.PI;
+    carStateRef.current.speed = 0;
+    carStateRef.current.steer = 0;
+    manStateRef.current.x = 49.0;
+    manStateRef.current.z = 20.6;
+    manStateRef.current.heading = -Math.PI / 2.4;
+    manStateRef.current.speed = 0;
+    phaseRef.current = 'intro';
+    setPhase('intro');
+  };
 
   const syncAutopilotRouteForTarget = (destId: DistrictId | 'return') => {
     const car = carStateRef.current;
@@ -720,35 +809,23 @@ export function CityPortfolioViewport({
       return;
     }
     const utterance = new SpeechSynthesisUtterance(
-      `Hey! I'm ${portfolio.name}, a Computer Science Engineering graduate (2022–2026), passionate Software Developer, Full Stack Java Developer, and DevOps Enthusiast. Buckle up! Hop into my world and take a Drive through my skills, projects, development journey, and achievements. Let's explore every district of my digital world!`
+      `Hey! I'm ${portfolio.name}, a Computer Science Engineering graduate, passionate Software Developer, Full Stack Java Developer, and DevOps Enthusiast. Buckle up and explore every district of my digital world!`
     );
-    utterance.rate = 1.02;
-    utterance.pitch = 0.96;
+    const voices = window.speechSynthesis.getVoices();
+    const enVoice = voices.find((v) => v.lang.startsWith('en'));
+    if (enVoice) utterance.voice = enVoice;
+    utterance.rate = 1.0;
+    utterance.pitch = 0.98;
     utterance.onend = () => setVoiceActive(false);
+    utterance.onerror = () => setVoiceActive(false);
     setVoiceActive(true);
     window.speechSynthesis.speak(utterance);
+    window.speechSynthesis.resume();
   };
 
   const playIgnitionSound = () => {
-    try {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (!AudioCtx) return;
-      const ctx = new AudioCtx();
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(68, ctx.currentTime);
-      osc.frequency.exponentialRampToValueAtTime(145, ctx.currentTime + 0.35);
-      osc.frequency.exponentialRampToValueAtTime(84, ctx.currentTime + 0.75);
-      gain.gain.setValueAtTime(0.06, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.8);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start();
-      osc.stop(ctx.currentTime + 0.82);
-    } catch {
-      // Ignore audio autoplay blocks
-    }
+    enableAudioOnEntryIfAllowed();
+    audioRef.current?.playIgnition();
   };
 
   const exitCarToFoot = () => {
@@ -789,15 +866,22 @@ export function CityPortfolioViewport({
       setTargetDistrict(destinationId);
       targetDistrictRef.current = destinationId;
     }
-    if (phaseRef.current === 'intro' || phaseRef.current === 'on_foot') {
-      if (phaseRef.current === 'intro') {
-        walkStartPosRef.current.set(49.0, 0.16, 20.6);
-      } else {
+    if (
+      phaseRef.current === 'before_city' ||
+      phaseRef.current === 'entering_city' ||
+      phaseRef.current === 'after_city' ||
+      phaseRef.current === 'intro' ||
+      phaseRef.current === 'on_foot'
+    ) {
+      enableAudioOnEntryIfAllowed();
+      if (phaseRef.current === 'on_foot') {
         walkStartPosRef.current.set(
           manStateRef.current.x,
           getWalkSurfaceY(manStateRef.current.x, manStateRef.current.z),
           manStateRef.current.z
         );
+      } else {
+        walkStartPosRef.current.set(49.0, 0.16, 20.6);
       }
       boardingProgressRef.current = 0;
       phaseRef.current = 'walking_to_car';
@@ -809,6 +893,7 @@ export function CityPortfolioViewport({
   };
 
   const driveToDistrict = (id: DistrictId) => {
+    enableAudioOnEntryIfAllowed();
     isReturningHomeRef.current = false;
     setReturningToLot(false);
     parkedAtFinishRef.current = false;
@@ -822,7 +907,13 @@ export function CityPortfolioViewport({
     driveModeRef.current = 'autopilot';
     syncAutopilotRouteForTarget(id);
 
-    if (phaseRef.current === 'intro' || phaseRef.current === 'on_foot') {
+    if (
+      phaseRef.current === 'before_city' ||
+      phaseRef.current === 'entering_city' ||
+      phaseRef.current === 'after_city' ||
+      phaseRef.current === 'intro' ||
+      phaseRef.current === 'on_foot'
+    ) {
       startBoardingSequence('tour', id);
     }
   };
@@ -860,6 +951,42 @@ export function CityPortfolioViewport({
     if (!externalNavRequest) return;
     driveToDistrict(externalNavRequest.id);
   }, [externalNavRequest]);
+
+  useEffect(() => {
+    if (!onCinematicModeChange) return;
+    onCinematicModeChange(
+      phase === 'before_city' || phase === 'entering_city' || phase === 'after_city'
+    );
+  }, [phase, onCinematicModeChange]);
+
+  useEffect(() => {
+    if (!onActiveDistrictChange) return;
+    if (
+      phase === 'before_city' ||
+      phase === 'entering_city' ||
+      phase === 'intro' ||
+      returningToLot ||
+      parkedAtFinish
+    ) {
+      onActiveDistrictChange('home');
+      return;
+    }
+    if (activeDistrict) {
+      onActiveDistrictChange(activeDistrict);
+      return;
+    }
+    if (phase === 'driving' && driveMode === 'autopilot') {
+      onActiveDistrictChange(targetDistrict);
+    }
+  }, [
+    activeDistrict,
+    driveMode,
+    onActiveDistrictChange,
+    parkedAtFinish,
+    phase,
+    returningToLot,
+    targetDistrict,
+  ]);
 
   useEffect(() => {
     const mount = mountRef.current;
@@ -903,8 +1030,8 @@ export function CityPortfolioViewport({
     pmrem.dispose();
 
     const camera = new THREE.PerspectiveCamera(50, width / height, 0.1, 720);
-    camera.position.set(39.4, 2.85, 25.8);
-    const camCurrentLook = new THREE.Vector3(47.4, 1.35, 20.2);
+    camera.position.set(106, 40, 74);
+    const camCurrentLook = new THREE.Vector3(6, 5, -4);
 
     // Dynamic Morning Key + Hemisphere + Rim Light (interpolates across timeOfDay in tick)
     const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x334155, 1.25);
@@ -995,8 +1122,8 @@ export function CityPortfolioViewport({
     let frameId = 0;
     let disposed = false;
     let hudSpeedTimer = 0;
-    let currentTimeOfDay = 0;
-    let lastTimeLabel = 'Morning';
+    let currentTimeOfDay = 0.56;
+    let lastTimeLabel = 'Golden Sunset';
 
     function afterDraw(cb: () => void) {
       const gl = renderer.getContext() as WebGL2RenderingContext;
@@ -1023,18 +1150,26 @@ export function CityPortfolioViewport({
       const dt = Math.min(clock.getDelta(), 0.08);
       const elapsed = clock.getElapsedTime();
 
-      // Periodic 24-hour Day-Night Loop synced seamlessly to route progress around the city:
-      // 0.00 Home (Morning) -> Midday -> Sunset -> 0.82 Contact Me (Night) -> 0.94 Dawn Sunrise -> 1.00 = 0.00 Home (Morning)
+      // Periodic 24-hour Day-Night Loop:
+      // before_city = 0.56 Golden Sunset | entering_city = 0.56 -> 1.00 Morning | after_city = 0.80 Vice Night
       const actorX =
         phaseRef.current === 'on_foot' ? manStateRef.current.x : carStateRef.current.x;
       const actorZ =
         phaseRef.current === 'on_foot' ? manStateRef.current.z : carStateRef.current.z;
       const targetTimeOfDay =
-        phaseRef.current === 'intro' ? 0 : getRouteDayNightProgress(actorX, actorZ);
+        phaseRef.current === 'before_city'
+          ? 0.56
+          : phaseRef.current === 'entering_city'
+          ? (0.56 + THREE.MathUtils.smoothstep(enteringProgressRef.current, 0.15, 0.95) * 0.44) % 1
+          : phaseRef.current === 'after_city'
+          ? 0.8
+          : phaseRef.current === 'intro'
+          ? 0
+          : getRouteDayNightProgress(actorX, actorZ);
       let phaseDiff = targetTimeOfDay - currentTimeOfDay;
       if (phaseDiff > 0.5) phaseDiff -= 1;
       if (phaseDiff < -0.5) phaseDiff += 1;
-      const todAlpha = 1 - Math.exp(-1.4 * dt);
+      const todAlpha = 1 - Math.exp(-1.6 * dt);
       currentTimeOfDay = (currentTimeOfDay + phaseDiff * todAlpha + 1) % 1;
 
       // Update Sky Dome, Sun/Moon Position, Fog, 3-Point Lighting, Ocean & Night Emissives (Zero GC)
@@ -1528,7 +1663,64 @@ export function CityPortfolioViewport({
 
       const currentPhase = phaseRef.current;
 
-      if (currentPhase === 'intro') {
+      // Update speed-reactive procedural ambient soundscape
+      if (audioRef.current) {
+        const isDrv = currentPhase === 'driving';
+        const curSpdKmh = isDrv ? Math.round(Math.abs(carStateRef.current.speed) * 6.4) : 0;
+        audioRef.current.updateTelemetry(curSpdKmh, nightLampFactor, isDrv);
+      }
+
+      if (currentPhase === 'before_city') {
+        cinematicClockRef.current += dt;
+        const approachT = Math.min(1, cinematicClockRef.current / 32);
+        const drift = Math.sin(cinematicClockRef.current * 0.22) * 3.5;
+        _camGoalPos.set(
+          THREE.MathUtils.lerp(106, 72, approachT) + drift * 0.4,
+          THREE.MathUtils.lerp(40, 22, approachT) + Math.sin(cinematicClockRef.current * 0.3) * 0.9,
+          THREE.MathUtils.lerp(74, 38, approachT) - drift * 0.35
+        );
+        _camGoalLook.set(
+          THREE.MathUtils.lerp(6, 18, approachT),
+          THREE.MathUtils.lerp(5, 4.5, approachT),
+          THREE.MathUtils.lerp(-4, 2, approachT)
+        );
+      } else if (currentPhase === 'entering_city') {
+        enteringProgressRef.current += dt * 0.42;
+        const rawT = Math.min(1, enteringProgressRef.current);
+        const s = rawT < 0.5 ? 4 * rawT * rawT * rawT : 1 - Math.pow(-2 * rawT + 2, 3) / 2;
+        // Two-stage curved descent through Ocean Drive City Gateway down to Ocean Drive Penthouse
+        const midX = 56;
+        const midY = 8.5;
+        const midZ = 33;
+        const inv = 1 - s;
+        _camGoalPos.set(
+          inv * inv * 72 + 2 * inv * s * midX + s * s * 39.4,
+          inv * inv * 22 + 2 * inv * s * midY + s * s * 2.85,
+          inv * inv * 38 + 2 * inv * s * midZ + s * s * 25.8
+        );
+        _camGoalLook.set(
+          THREE.MathUtils.lerp(18, 47.4, s),
+          THREE.MathUtils.lerp(4.5, 1.35, s),
+          THREE.MathUtils.lerp(2, 20.2, s)
+        );
+        if (rawT >= 1) {
+          phaseRef.current = 'intro';
+          setPhase('intro');
+          setTimePhaseLabel('Morning');
+        }
+      } else if (currentPhase === 'after_city') {
+        afterClockRef.current += dt;
+        const zoomOutT = Math.min(1, afterClockRef.current / 24);
+        const orbitAngle = 0.62 + afterClockRef.current * 0.055;
+        const radius = THREE.MathUtils.lerp(56, 134, zoomOutT);
+        const height = THREE.MathUtils.lerp(24, 72, zoomOutT);
+        _camGoalPos.set(
+          Math.cos(orbitAngle) * radius,
+          height,
+          Math.sin(orbitAngle) * radius
+        );
+        _camGoalLook.set(0, 4, -8);
+      } else if (currentPhase === 'intro') {
         manRig.rightArm.rotation.x = -0.35 + Math.sin(elapsed * 3.2) * 0.18;
         manRig.rightArm.rotation.z = -0.25 - Math.sin(elapsed * 3.2) * 0.12;
         manRig.leftArm.rotation.x = Math.sin(elapsed * 1.6) * 0.05;
@@ -2261,6 +2453,10 @@ export function CityPortfolioViewport({
       if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
         window.speechSynthesis.cancel();
       }
+      if (audioRef.current) {
+        audioRef.current.dispose();
+        audioRef.current = null;
+      }
       textures.dispose();
       arrival3D.dispose();
       envTarget.dispose();
@@ -2281,8 +2477,15 @@ export function CityPortfolioViewport({
     };
   }, []);
 
+  const isFullscreenCinematic =
+    phase === 'before_city' || phase === 'entering_city' || phase === 'after_city';
+
   return (
-    <div className="relative w-full h-[calc(100vh-4rem)] min-h-[580px] overflow-hidden bg-[#1D1229]">
+    <div
+      className={`relative w-full overflow-hidden bg-[#1D1229] ${
+        isFullscreenCinematic ? 'h-screen min-h-[600px]' : 'h-[calc(100vh-4.25rem)] min-h-[580px]'
+      }`}
+    >
       {/* Isolated WebGL City Canvas */}
       <div ref={mountRef} className="w-full h-full" />
 
@@ -2295,83 +2498,289 @@ export function CityPortfolioViewport({
         </div>
       )}
 
-      {/* ACT 1 INTRO DIALOGUE (Man tells who he is before getting in the car) */}
-      {phase === 'intro' && (
-        <div className="absolute bottom-24 left-5 md:left-8 z-20 max-w-lg max-h-[calc(100vh-11.5rem)] overflow-y-auto bg-[#0C0F17]/95 border border-zinc-700/80 text-white rounded-2xl p-5 shadow-2xl space-y-3">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <div className="text-[11px] font-mono text-rose-400">
-                01. HOME · OCEAN DRIVE PENTHOUSE
-              </div>
-              <h1 className="text-xl font-bold tracking-tight mt-0.5">{portfolio.name}</h1>
+      {/* PHASE 0: BEFORE ENTERING THE CITY – CINEMATIC AERIAL SUNSET INTRO */}
+      {phase === 'before_city' && (
+        <div className="absolute inset-0 z-30 flex flex-col justify-between p-6 md:p-10 bg-gradient-to-t from-[#080B13]/92 via-[#080B13]/25 to-[#080B13]/55">
+          {/* Top Bar: Ambient City Audio & Skip Intro */}
+          <div className="flex items-center justify-between gap-4">
+            <div className="text-[11px] font-mono tracking-[0.22em] uppercase text-amber-300">
+              Vice Coastal Metropolis · Interactive Portfolio
             </div>
-            <button
-              type="button"
-              onClick={speakIntroduction}
-              aria-label={voiceActive ? 'Mute voice intro' : 'Listen to voice intro'}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-mono rounded-lg border border-zinc-700 text-zinc-200 hover:bg-zinc-800 transition-colors shrink-0"
-            >
-              {voiceActive ? <VolumeX className="w-3.5 h-3.5 text-rose-400" /> : <Volume2 className="w-3.5 h-3.5" />}
-              <span>{voiceActive ? 'Stop Voice' : 'Voice'}</span>
-            </button>
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={toggleAmbientAudio}
+                aria-label={ambientMuted ? 'Unmute ambient city sound' : 'Mute ambient city sound'}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-mono rounded-lg border border-zinc-600/80 bg-[#0B0F18]/90 text-zinc-200 hover:border-sky-400 hover:text-white transition-colors"
+              >
+                {ambientMuted ? (
+                  <VolumeX className="w-3.5 h-3.5 text-zinc-400" />
+                ) : (
+                  <Volume2 className="w-3.5 h-3.5 text-sky-400" />
+                )}
+                <span>{ambientMuted ? 'Sound Off' : 'City Sound On'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={skipToCityIntro}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border border-zinc-600/80 bg-[#0B0F18]/90 text-zinc-200 hover:border-amber-400 hover:text-white transition-colors"
+              >
+                <SkipForward className="w-3.5 h-3.5 text-amber-400" />
+                <span>Skip Intro</span>
+              </button>
+            </div>
           </div>
 
-          <div className="space-y-2.5 text-xs md:text-[13px] text-zinc-200 leading-relaxed">
-            <p>
-              Hey! I&apos;m <strong className="text-white">{portfolio.name}</strong>, a Computer
-              Science Engineering graduate (2022–2026), passionate{' '}
-              <strong className="text-white">
-                Software Developer, Full Stack Java Developer, and DevOps Enthusiast
-              </strong>
-              .
-            </p>
-            <p className="text-zinc-300">
-              I specialize in building scalable web applications, developing robust backend systems,
-              designing REST APIs, writing clean and reusable code, and exploring cloud
-              technologies, DevOps practices, and automation.
-            </p>
-            <p className="text-zinc-300">
-              From creating seamless user experiences and developing modular applications to
-              optimizing code, integrating APIs, and deploying cloud-ready solutions, I enjoy
-              turning innovative ideas into real-world products.
-            </p>
-            <p className="font-semibold text-white">
-              Buckle up! Hop into my world and take a Drive through my skills, projects, development
-              journey, and achievements. Let&apos;s explore every district of my digital world!
-            </p>
-          </div>
+          {/* Lower Editorial Title Lockup keeping center 3D Sunset City unobstructed */}
+          <div className="max-w-2xl space-y-4">
+            <div className="h-[2px] w-24 bg-gradient-to-r from-[#FF5E7E] via-[#F59E0B] to-[#38BDF8]" />
+            <div className="space-y-1.5">
+              <h1 className="text-4xl sm:text-5xl md:text-6xl font-extrabold tracking-tight text-white font-[family-name:var(--font-display)]">
+                NIKHIL JAWARE
+              </h1>
+              <p className="text-sm sm:text-base font-medium text-sky-300 tracking-wide">
+                Full Stack Java Developer | Software Engineer | DevOps Enthusiast
+              </p>
+            </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 pt-1">
-            <button
-              type="button"
-              onClick={() => startBoardingSequence('tour', 'about')}
-              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-500 rounded-lg transition-colors whitespace-nowrap shrink-0"
-            >
-              <Car className="w-4 h-4" />
-              <span>Get In Car &amp; Start City Tour</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => startBoardingSequence('manual')}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-medium text-zinc-200 bg-zinc-900 border border-zinc-700 hover:border-zinc-500 rounded-lg transition-colors whitespace-nowrap shrink-0"
-            >
-              <Compass className="w-3.5 h-3.5" />
-              <span>Drive Myself (WASD)</span>
-            </button>
-            <a
-              href={getResumeDownloadHref(portfolio.resumePdfUrl)}
-              download={DEFAULT_RESUME_FILENAME}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-medium text-zinc-100 bg-zinc-900 border border-zinc-700 hover:border-zinc-500 rounded-lg transition-colors whitespace-nowrap shrink-0"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>Download Resume</span>
-            </a>
+            <p className="text-base sm:text-lg text-zinc-100 leading-relaxed max-w-xl">
+              &ldquo;Every great journey begins with a vision. Welcome to my world.&rdquo;
+            </p>
+
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <button
+                type="button"
+                onClick={enterTheCity}
+                className="inline-flex items-center gap-2.5 px-6 py-3.5 text-sm font-bold tracking-wider uppercase text-white bg-gradient-to-r from-rose-600 via-rose-500 to-amber-500 hover:from-rose-500 hover:to-amber-400 rounded-xl shadow-[0_0_28px_rgba(244,63,94,0.45)] transition-all whitespace-nowrap shrink-0"
+              >
+                <Car className="w-4 h-4" />
+                <span>ENTER THE CITY</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIsMapOpen(true)}
+                className="inline-flex items-center gap-2 px-4 py-3.5 text-xs font-semibold tracking-wide text-zinc-100 bg-[#0B0F18]/92 border border-zinc-600/80 hover:border-sky-400 rounded-xl transition-colors whitespace-nowrap shrink-0"
+              >
+                <MapIcon className="w-4 h-4 text-sky-400" />
+                <span>City Map</span>
+              </button>
+            </div>
           </div>
         </div>
       )}
 
-      {/* Top-Left Minimal Speedometer, Time-of-Day, Exit/Enter Car & Visit Progress */}
-      {phase !== 'intro' && (
+      {/* PHASE 0B: CINEMATIC FLY-IN THROUGH OCEAN DRIVE ENTRANCE */}
+      {phase === 'entering_city' && (
+        <div className="absolute inset-x-0 top-0 z-30 p-6 flex items-center justify-between">
+          <div className="px-3.5 py-2 rounded-lg bg-[#0B0F18]/90 border border-zinc-700 text-xs font-mono text-amber-300">
+            APPROACHING OCEAN DRIVE PENTHOUSE · DISTRICT 01
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={toggleAmbientAudio}
+              aria-label={ambientMuted ? 'Unmute ambient city sound' : 'Mute ambient city sound'}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-mono rounded-lg border border-zinc-700 bg-[#0B0F18]/90 text-zinc-200 hover:text-white"
+            >
+              {ambientMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5 text-sky-400" />}
+            </button>
+            <button
+              type="button"
+              onClick={skipToCityIntro}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border border-zinc-700 bg-[#0B0F18]/90 text-zinc-200 hover:text-white"
+            >
+              <SkipForward className="w-3.5 h-3.5 text-amber-400" />
+              <span>Skip</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* PHASE 3: AFTER EXPLORING THE CITY – NIGHT AERIAL FINALE */}
+      {phase === 'after_city' && (
+        <div className="absolute inset-0 z-30 flex flex-col justify-between p-6 md:p-10 bg-gradient-to-t from-[#060811]/95 via-[#060811]/35 to-[#060811]/65">
+          <div className="flex items-center justify-between gap-4">
+            <div className="text-[11px] font-mono tracking-[0.2em] uppercase text-sky-300">
+              Vice Coastal Metropolis · Night Aerial Finale
+            </div>
+            <button
+              type="button"
+              onClick={toggleAmbientAudio}
+              aria-label={ambientMuted ? 'Unmute ambient city sound' : 'Mute ambient city sound'}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-mono rounded-lg border border-zinc-600/80 bg-[#0B0F18]/90 text-zinc-200 hover:border-sky-400 hover:text-white transition-colors"
+            >
+              {ambientMuted ? (
+                <VolumeX className="w-3.5 h-3.5 text-zinc-400" />
+              ) : (
+                <Volume2 className="w-3.5 h-3.5 text-sky-400" />
+              )}
+              <span>{ambientMuted ? 'Sound Off' : 'City Sound On'}</span>
+            </button>
+          </div>
+
+          <div className="max-w-3xl mx-auto text-center space-y-5 my-auto py-6">
+            <div className="h-[2px] w-28 mx-auto bg-gradient-to-r from-[#FF5E7E] via-[#F59E0B] to-[#38BDF8]" />
+            <h2 className="text-2xl sm:text-4xl md:text-5xl font-extrabold tracking-tight text-white leading-tight font-[family-name:var(--font-display)]">
+              &ldquo;YOU DIDN&apos;T JUST VISIT A CITY. YOU EXPLORED A MIND THAT BUILDS THE FUTURE.&rdquo;
+            </h2>
+            <p className="text-sm sm:text-base md:text-lg text-zinc-200 leading-relaxed max-w-2xl mx-auto">
+              Thanks for exploring my world. Every project tells a story, every line of code
+              creates an opportunity, and this journey is just getting started.
+            </p>
+            <div className="pt-1 space-y-1">
+              <div className="text-xl sm:text-2xl font-bold tracking-wide text-white font-[family-name:var(--font-display)]">
+                NIKHIL JAWARE
+              </div>
+              <div className="text-sm italic text-amber-300">
+                Let&apos;s Build Something Extraordinary Together.
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-3">
+              <button
+                type="button"
+                onClick={exploreAgainFromFinale}
+                className="inline-flex items-center gap-2 px-6 py-3 text-sm font-bold text-white bg-gradient-to-r from-rose-600 to-amber-500 hover:from-rose-500 hover:to-amber-400 rounded-xl shadow-[0_0_24px_rgba(244,63,94,0.4)] transition-all whitespace-nowrap shrink-0"
+              >
+                <RotateCcw className="w-4 h-4" />
+                <span>Explore Again</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsMapOpen(true)}
+                className="inline-flex items-center gap-2 px-5 py-3 text-xs font-semibold text-zinc-100 bg-[#0B0F18]/92 border border-zinc-600 hover:border-sky-400 rounded-xl transition-colors whitespace-nowrap shrink-0"
+              >
+                <MapIcon className="w-4 h-4 text-sky-400" />
+                <span>Return to City Map</span>
+              </button>
+              <a
+                href={getResumeDownloadHref(portfolio.resumePdfUrl)}
+                download={DEFAULT_RESUME_FILENAME}
+                onClick={(e) => handleResumeAnchorClick(e, portfolio.resumePdfUrl)}
+                className="inline-flex items-center gap-2 px-5 py-3 text-xs font-semibold text-zinc-100 bg-[#0B0F18]/92 border border-zinc-600 hover:border-rose-400 rounded-xl transition-colors whitespace-nowrap shrink-0"
+              >
+                <Download className="w-4 h-4 text-rose-400" />
+                <span>Download Resume PDF</span>
+              </a>
+            </div>
+          </div>
+
+          <div className="text-center text-[11px] font-mono text-zinc-400">
+            {visitedDistricts.length} of {DISTRICTS.length} Districts Explored · Vice Coastal City
+          </div>
+        </div>
+      )}
+
+      {/* ACT 1 STREET-LEVEL INTRO DIALOGUE (Man tells who he is before getting in the car) */}
+      {phase === 'intro' && (
+        <>
+          <div className="absolute top-5 left-5 z-20 bg-[#0C0F17]/95 border border-zinc-700/80 text-white rounded-xl px-3.5 py-2 flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setIsMapOpen(true)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-zinc-200 hover:text-white border border-zinc-700 rounded-lg hover:border-sky-400 transition-colors"
+            >
+              <MapIcon className="w-3.5 h-3.5 text-sky-400" />
+              <span>City Map</span>
+            </button>
+            <button
+              type="button"
+              onClick={toggleAmbientAudio}
+              aria-label={ambientMuted ? 'Unmute ambient city sound' : 'Mute ambient city sound'}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-mono text-zinc-200 hover:text-white border border-zinc-700 rounded-lg transition-colors"
+            >
+              {ambientMuted ? (
+                <VolumeX className="w-3.5 h-3.5 text-zinc-400" />
+              ) : (
+                <Volume2 className="w-3.5 h-3.5 text-sky-400" />
+              )}
+              <span>{ambientMuted ? 'Sound Off' : 'Sound On'}</span>
+            </button>
+          </div>
+
+          <div className="absolute bottom-24 left-5 md:left-8 z-20 max-w-lg max-h-[calc(100vh-12.5rem)] overflow-y-auto bg-[#0C0F17]/95 border border-zinc-700/80 text-white rounded-2xl p-5 shadow-2xl space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <div className="text-[11px] font-mono text-rose-400">
+                  01. HOME · OCEAN DRIVE PENTHOUSE
+                </div>
+                <h1 className="text-xl font-bold tracking-tight mt-0.5">{portfolio.name}</h1>
+              </div>
+              <button
+                type="button"
+                onClick={speakIntroduction}
+                aria-label={voiceActive ? 'Mute voice intro' : 'Listen to voice intro'}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-mono rounded-lg border border-zinc-700 text-zinc-200 hover:bg-zinc-800 transition-colors shrink-0"
+              >
+                {voiceActive ? (
+                  <VolumeX className="w-3.5 h-3.5 text-rose-400" />
+                ) : (
+                  <Volume2 className="w-3.5 h-3.5" />
+                )}
+                <span>{voiceActive ? 'Stop Voice' : 'Voice'}</span>
+              </button>
+            </div>
+
+            <div className="space-y-2.5 text-xs md:text-[13px] text-zinc-200 leading-relaxed">
+              <p>
+                Hey! I&apos;m <strong className="text-white">{portfolio.name}</strong>, a Computer
+                Science Engineering graduate (2022–2026), passionate{' '}
+                <strong className="text-white">
+                  Software Developer, Full Stack Java Developer, and DevOps Enthusiast
+                </strong>
+                .
+              </p>
+              <p className="text-zinc-300">
+                I specialize in building scalable web applications, developing robust backend
+                systems, designing REST APIs, writing clean and reusable code, and exploring cloud
+                technologies, DevOps practices, and automation.
+              </p>
+              <p className="text-zinc-300">
+                From creating seamless user experiences and developing modular applications to
+                optimizing code, integrating APIs, and deploying cloud-ready solutions, I enjoy
+                turning innovative ideas into real-world products.
+              </p>
+              <p className="font-semibold text-white">
+                Buckle up! Hop into my world and take a Drive through my skills, projects,
+                development journey, and achievements. Let&apos;s explore every district of my
+                digital world!
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => startBoardingSequence('tour', 'about')}
+                className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-500 rounded-lg transition-colors whitespace-nowrap shrink-0"
+              >
+                <Car className="w-4 h-4" />
+                <span>Get In Car &amp; Start City Tour</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => startBoardingSequence('manual')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-medium text-zinc-200 bg-zinc-900 border border-zinc-700 hover:border-zinc-500 rounded-lg transition-colors whitespace-nowrap shrink-0"
+              >
+                <Compass className="w-3.5 h-3.5" />
+                <span>Drive Myself (WASD)</span>
+              </button>
+              <a
+                href={getResumeDownloadHref(portfolio.resumePdfUrl)}
+                download={DEFAULT_RESUME_FILENAME}
+                onClick={(e) => handleResumeAnchorClick(e, portfolio.resumePdfUrl)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-medium text-zinc-100 bg-zinc-900 border border-zinc-700 hover:border-zinc-500 rounded-lg transition-colors whitespace-nowrap shrink-0"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Download Resume</span>
+              </a>
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* Top-Left Minimal Speedometer, Time-of-Day, Exit/Enter Car, Map & Sound Controls */}
+      {phase !== 'intro' && !isFullscreenCinematic && (
         <div className="absolute top-5 left-5 z-20 bg-[#0C0F17]/95 border border-zinc-700/80 text-white rounded-xl px-4 py-3 flex flex-wrap items-center gap-3.5">
           <div>
             <div className="text-[10px] font-mono text-zinc-400">
@@ -2437,6 +2846,29 @@ export function CityPortfolioViewport({
 
           <button
             type="button"
+            onClick={() => setIsMapOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-zinc-200 border border-zinc-700 rounded-lg hover:border-sky-400 hover:text-white transition-colors whitespace-nowrap shrink-0"
+          >
+            <MapIcon className="w-3.5 h-3.5 text-sky-400" />
+            <span>City Map</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleAmbientAudio}
+            aria-label={ambientMuted ? 'Unmute ambient city sound' : 'Mute ambient city sound'}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-mono text-zinc-200 border border-zinc-700 rounded-lg hover:bg-zinc-800 transition-colors whitespace-nowrap shrink-0"
+          >
+            {ambientMuted ? (
+              <VolumeX className="w-3.5 h-3.5 text-zinc-400" />
+            ) : (
+              <Volume2 className="w-3.5 h-3.5 text-sky-400" />
+            )}
+            <span className="hidden sm:inline">{ambientMuted ? 'Muted' : 'Audio'}</span>
+          </button>
+
+          <button
+            type="button"
             onClick={onOpenCustomize}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-zinc-200 border border-zinc-700 rounded-lg hover:bg-zinc-800 transition-colors whitespace-nowrap shrink-0"
           >
@@ -2447,7 +2879,7 @@ export function CityPortfolioViewport({
       )}
 
       {/* Celebratory Return Parking Completion Card (appears once parked in the VIP Return Bay beside start) */}
-      {parkedAtFinish && (
+      {parkedAtFinish && !isFullscreenCinematic && (
         <div className="absolute top-24 left-5 z-30 max-w-sm bg-[#0C0F17]/95 border border-emerald-500/60 text-white rounded-xl p-4 shadow-2xl space-y-2.5">
           <div className="flex items-center gap-2 text-emerald-400 text-xs font-mono font-semibold">
             <CheckCircle2 className="w-4 h-4" />
@@ -2459,9 +2891,17 @@ export function CityPortfolioViewport({
           </div>
           <p className="text-xs text-zinc-200 leading-relaxed">
             You completed the coastal loop past Contact Me and parked beside Ocean Drive Penthouse.
-            Step out with F, keep driving freely, or visit any district again.
+            Launch the Night Finale, step out with F, or keep driving freely.
           </p>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={startNightFinale}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-gradient-to-r from-rose-600 to-amber-500 hover:from-rose-500 hover:to-amber-400 text-white transition-all"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Night Finale</span>
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -2564,149 +3004,177 @@ export function CityPortfolioViewport({
         onOpenResume={onOpenResume}
       />
 
+      {/* Interactive City Radar Map Modal */}
+      <CityMapModal
+        isOpen={isMapOpen}
+        onClose={() => setIsMapOpen(false)}
+        visitedDistricts={visitedDistricts}
+        activeDistrict={activeDistrict}
+        playerPos={{
+          x: phase === 'on_foot' ? manStateRef.current.x : carStateRef.current.x,
+          z: phase === 'on_foot' ? manStateRef.current.z : carStateRef.current.z,
+        }}
+        onSelectDistrict={driveToDistrict}
+        onStartNightFinale={startNightFinale}
+        onReturnParking={driveToReturnParking}
+      />
+
       {/* Unified Collapsible Bottom GTA Navigation Dock (Zero backdrop-blur over WebGL) */}
-      <div
-        className={`absolute bottom-4 left-1/2 -translate-x-1/2 z-30 flex flex-col items-center transition-transform duration-200 ${
-          isDockOpen ? 'translate-y-0' : 'translate-y-[calc(100%-30px)]'
-        }`}
-        style={{ maxWidth: 'min(1080px, 95vw)' }}
-      >
-        <button
-          type="button"
-          onClick={() => setIsDockOpen((prev) => !prev)}
-          className="inline-flex items-center gap-1.5 px-3 py-1 text-[11px] font-mono rounded-t-lg border border-b-0 bg-[#0C0F17] border-zinc-700 text-zinc-300 hover:text-white transition-colors whitespace-nowrap shrink-0"
+      {!isFullscreenCinematic && (
+        <div
+          className={`absolute bottom-4 left-1/2 -translate-x-1/2 z-30 flex flex-col items-center transition-transform duration-200 ${
+            isDockOpen ? 'translate-y-0' : 'translate-y-[calc(100%-30px)]'
+          }`}
+          style={{ maxWidth: 'min(1140px, 95vw)' }}
         >
-          {isDockOpen ? <ChevronDown className="w-3 h-3" /> : <ChevronUp className="w-3 h-3" />}
-          <span>{isDockOpen ? 'Hide City Dock (H)' : 'Show City Dock (H)'}</span>
-        </button>
+          <button
+            type="button"
+            onClick={() => setIsDockOpen((prev) => !prev)}
+            className="inline-flex items-center gap-1.5 px-3 py-1 text-[11px] font-mono rounded-t-lg border border-b-0 bg-[#0C0F17] border-zinc-700 text-zinc-300 hover:text-white transition-colors whitespace-nowrap shrink-0"
+          >
+            {isDockOpen ? <ChevronDown className="w-3 h-3" /> : <ChevronUp className="w-3 h-3" />}
+            <span>{isDockOpen ? 'Hide City Dock (H)' : 'Show City Dock (H)'}</span>
+          </button>
 
-        <div className="w-full rounded-xl border border-zinc-700/90 bg-[#0C0F17]/95 text-white px-3 py-2 shadow-2xl flex flex-wrap lg:flex-nowrap items-center justify-between gap-2.5">
-          <div className="flex items-center gap-1 overflow-x-auto max-w-full">
-            {DISTRICTS.map((d) => {
-              const isCurrent =
-                activeDistrict === d.id ||
-                (phase === 'driving' && driveMode === 'autopilot' && targetDistrict === d.id);
-              return (
+          <div className="w-full rounded-xl border border-zinc-700/90 bg-[#0C0F17]/95 text-white px-3 py-2 shadow-2xl flex flex-wrap lg:flex-nowrap items-center justify-between gap-2.5">
+            <div className="flex items-center gap-1 overflow-x-auto max-w-full">
+              {DISTRICTS.map((d) => {
+                const isCurrent =
+                  activeDistrict === d.id ||
+                  (phase === 'driving' && driveMode === 'autopilot' && targetDistrict === d.id);
+                return (
+                  <button
+                    key={d.id}
+                    type="button"
+                    onClick={() => driveToDistrict(d.id)}
+                    className={`px-2.5 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                      isCurrent
+                        ? 'text-white'
+                        : 'text-zinc-300 hover:bg-zinc-800 hover:text-white'
+                    }`}
+                    style={isCurrent ? { backgroundColor: d.accentCss } : undefined}
+                  >
+                    0{d.order}. {d.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="hidden lg:block w-px h-6 bg-zinc-800 shrink-0" />
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              {(visitedDistricts.length >= DISTRICTS.length ||
+                visitedDistricts.includes('contact')) && (
                 <button
-                  key={d.id}
                   type="button"
-                  onClick={() => driveToDistrict(d.id)}
-                  className={`px-2.5 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 ${
-                    isCurrent
-                      ? 'text-white'
-                      : 'text-zinc-300 hover:bg-zinc-800 hover:text-white'
+                  onClick={driveToReturnParking}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                    returningToLot
+                      ? 'bg-emerald-500 text-zinc-950'
+                      : 'bg-emerald-600/90 hover:bg-emerald-500 text-white'
                   }`}
-                  style={isCurrent ? { backgroundColor: d.accentCss } : undefined}
                 >
-                  0{d.order}. {d.label}
+                  <ParkingSquare className="w-3.5 h-3.5" />
+                  <span>Park at Start Lot</span>
                 </button>
-              );
-            })}
-          </div>
+              )}
 
-          <div className="hidden lg:block w-px h-6 bg-zinc-800 shrink-0" />
+              {(visitedDistricts.length >= 2 || visitedDistricts.includes('contact')) && (
+                <button
+                  type="button"
+                  onClick={startNightFinale}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-gradient-to-r from-rose-600 to-amber-500 hover:from-rose-500 hover:to-amber-400 text-white transition-all whitespace-nowrap shrink-0"
+                >
+                  <Sparkles className="w-3 h-3" />
+                  <span>Finale</span>
+                </button>
+              )}
 
-          <div className="flex items-center gap-1.5 shrink-0">
-            {(visitedDistricts.length >= DISTRICTS.length ||
-              visitedDistricts.includes('contact')) && (
-              <button
-                type="button"
-                onClick={driveToReturnParking}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
-                  returningToLot
-                    ? 'bg-emerald-500 text-zinc-950'
-                    : 'bg-emerald-600/90 hover:bg-emerald-500 text-white'
-                }`}
-              >
-                <ParkingSquare className="w-3.5 h-3.5" />
-                <span>Park at Start Lot</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => {
-                if (phase === 'intro' || phase === 'on_foot') {
-                  startBoardingSequence('tour', 'about');
-                } else {
-                  const car = carStateRef.current;
-                  const currentId = activeDistrictRef.current ?? targetDistrictRef.current;
-                  const passedContact =
-                    currentId === 'contact' ||
-                    (car.x > 4 && car.z > 38 && visitedSetRef.current.has('contact'));
-                  if (passedContact) {
-                    driveToReturnParking();
-                    return;
-                  }
-                  const curMeta = DISTRICTS.find((d) => d.id === targetDistrictRef.current);
-                  const alreadyStoppedHere =
-                    curMeta &&
-                    Math.hypot(curMeta.stopPos[0] - car.x, curMeta.stopPos[1] - car.z) < 2.2;
-                  if (alreadyStoppedHere && !isReturningHomeRef.current) {
-                    handleDriveNext();
-                    return;
-                  }
-                  isReturningHomeRef.current = false;
-                  setReturningToLot(false);
-                  syncAutopilotRouteForTarget(targetDistrictRef.current);
-                  setDriveMode('autopilot');
-                  driveModeRef.current = 'autopilot';
-                }
-              }}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 ${
-                phase === 'driving' && driveMode === 'autopilot' && !returningToLot
-                  ? 'bg-zinc-100 text-zinc-950'
-                  : 'text-zinc-300 hover:bg-zinc-800'
-              }`}
-            >
-              <Navigation className="w-3 h-3" />
-              <span>Autopilot</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                if (phase === 'intro' || phase === 'on_foot') {
-                  startBoardingSequence('manual');
-                } else {
-                  isReturningHomeRef.current = false;
-                  setReturningToLot(false);
-                  setActiveDistrict(null);
-                  activeDistrictRef.current = null;
-                  setDriveMode('manual');
-                  driveModeRef.current = 'manual';
-                }
-              }}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 ${
-                phase === 'driving' && driveMode === 'manual'
-                  ? 'bg-rose-600 text-white'
-                  : 'text-zinc-300 hover:bg-zinc-800'
-              }`}
-            >
-              <Car className="w-3 h-3" />
-              <span>Free Drive</span>
-            </button>
-
-            {phase !== 'intro' && (
               <button
                 type="button"
                 onClick={() => {
-                  if (phase === 'driving') exitCarToFoot();
-                  else if (phase === 'on_foot') startBoardingSequence('manual');
+                  if (phase === 'intro' || phase === 'on_foot') {
+                    startBoardingSequence('tour', 'about');
+                  } else {
+                    const car = carStateRef.current;
+                    const currentId = activeDistrictRef.current ?? targetDistrictRef.current;
+                    const passedContact =
+                      currentId === 'contact' ||
+                      (car.x > 4 && car.z > 38 && visitedSetRef.current.has('contact'));
+                    if (passedContact) {
+                      driveToReturnParking();
+                      return;
+                    }
+                    const curMeta = DISTRICTS.find((d) => d.id === targetDistrictRef.current);
+                    const alreadyStoppedHere =
+                      curMeta &&
+                      Math.hypot(curMeta.stopPos[0] - car.x, curMeta.stopPos[1] - car.z) < 2.2;
+                    if (alreadyStoppedHere && !isReturningHomeRef.current) {
+                      handleDriveNext();
+                      return;
+                    }
+                    isReturningHomeRef.current = false;
+                    setReturningToLot(false);
+                    syncAutopilotRouteForTarget(targetDistrictRef.current);
+                    setDriveMode('autopilot');
+                    driveModeRef.current = 'autopilot';
+                  }
                 }}
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 ${
-                  phase === 'on_foot'
-                    ? 'bg-sky-600 text-white'
+                  phase === 'driving' && driveMode === 'autopilot' && !returningToLot
+                    ? 'bg-zinc-100 text-zinc-950'
                     : 'text-zinc-300 hover:bg-zinc-800'
                 }`}
               >
-                <Footprints className="w-3 h-3" />
-                <span>{phase === 'on_foot' ? 'Walk Active' : 'Walk (F)'}</span>
+                <Navigation className="w-3 h-3" />
+                <span>Autopilot</span>
               </button>
-            )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (phase === 'intro' || phase === 'on_foot') {
+                    startBoardingSequence('manual');
+                  } else {
+                    isReturningHomeRef.current = false;
+                    setReturningToLot(false);
+                    setActiveDistrict(null);
+                    activeDistrictRef.current = null;
+                    setDriveMode('manual');
+                    driveModeRef.current = 'manual';
+                  }
+                }}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                  phase === 'driving' && driveMode === 'manual'
+                    ? 'bg-rose-600 text-white'
+                    : 'text-zinc-300 hover:bg-zinc-800'
+                }`}
+              >
+                <Car className="w-3 h-3" />
+                <span>Free Drive</span>
+              </button>
+
+              {phase !== 'intro' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (phase === 'driving') exitCarToFoot();
+                    else if (phase === 'on_foot') startBoardingSequence('manual');
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                    phase === 'on_foot'
+                      ? 'bg-sky-600 text-white'
+                      : 'text-zinc-300 hover:bg-zinc-800'
+                  }`}
+                >
+                  <Footprints className="w-3 h-3" />
+                  <span>{phase === 'on_foot' ? 'Walk Active' : 'Walk (F)'}</span>
+                </button>
+              )}
+            </div>
           </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

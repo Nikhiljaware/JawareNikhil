@@ -20,7 +20,11 @@ import {
 import { DISTRICTS, DistrictId } from '../city/cityTypes';
 import { PortfolioData, ProjectCaseStudy } from '../types/portfolio';
 import { ResilientImage } from './ResilientImage';
-import { DEFAULT_RESUME_FILENAME, getResumeDownloadHref } from '../utils/downloadResume';
+import {
+  DEFAULT_RESUME_FILENAME,
+  getResumeDownloadHref,
+  handleResumeAnchorClick,
+} from '../utils/downloadResume';
 
 interface DistrictPanelModalProps {
   districtId: DistrictId | null;
@@ -179,7 +183,8 @@ export function DistrictPanelModal({
     setTimeout(() => setCopiedEmail(false), 1800);
   };
 
-  const handlePdfClick = () => {
+  const handlePdfClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    handleResumeAnchorClick(e, portfolio.resumePdfUrl);
     setDownloadedPdf(true);
     window.setTimeout(() => setDownloadedPdf(false), 1800);
   };

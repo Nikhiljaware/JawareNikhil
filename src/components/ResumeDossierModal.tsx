@@ -1,7 +1,12 @@
 import { useEffect, useState } from 'react';
 import { ArrowUpRight, Check, Copy, Download, FileText, Printer, X } from 'lucide-react';
 import { PortfolioData } from '../types/portfolio';
-import { DEFAULT_RESUME_FILENAME, getResumeDownloadHref } from '../utils/downloadResume';
+import {
+  DEFAULT_RESUME_FILENAME,
+  DEFAULT_RESUME_PDF_URL,
+  getResumeDownloadHref,
+  handleResumeAnchorClick,
+} from '../utils/downloadResume';
 
 interface ResumeDossierModalProps {
   isOpen: boolean;
@@ -26,7 +31,10 @@ export function ResumeDossierModal({ isOpen, onClose, data }: ResumeDossierModal
 
   if (!isOpen) return null;
 
-  const pdfHref = data.resumePdfUrl || '/assets/aistudio/Resume__1__7630e259.pdf';
+  const pdfHref =
+    data.resumePdfUrl && data.resumePdfUrl.includes('Resume__1__7630e259.pdf')
+      ? data.resumePdfUrl
+      : DEFAULT_RESUME_PDF_URL;
 
   const handleCopyMarkdown = () => {
     const md = [
@@ -118,6 +126,7 @@ export function ResumeDossierModal({ isOpen, onClose, data }: ResumeDossierModal
             <a
               href={getResumeDownloadHref(pdfHref)}
               download={DEFAULT_RESUME_FILENAME}
+              onClick={(e) => handleResumeAnchorClick(e, pdfHref)}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-zinc-700 bg-white border border-zinc-200 rounded-lg hover:bg-zinc-50 transition-colors whitespace-nowrap shrink-0"
             >
               <Download className="w-3.5 h-3.5" />
@@ -173,6 +182,7 @@ export function ResumeDossierModal({ isOpen, onClose, data }: ResumeDossierModal
               <a
                 href={getResumeDownloadHref(pdfHref)}
                 download={DEFAULT_RESUME_FILENAME}
+                onClick={(e) => handleResumeAnchorClick(e, pdfHref)}
                 className="font-medium text-[#2563EB] hover:underline"
               >
                 Download PDF

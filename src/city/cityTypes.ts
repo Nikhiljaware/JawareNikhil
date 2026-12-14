@@ -8,12 +8,15 @@ export type DistrictId =
   | 'contact';
 
 export type CharacterPhase =
+  | 'before_city'
+  | 'entering_city'
   | 'intro'
   | 'walking_to_car'
   | 'entering_car'
   | 'driving'
   | 'exiting_car'
-  | 'on_foot';
+  | 'on_foot'
+  | 'after_city';
 
 export type DriveMode = 'autopilot' | 'manual';
 

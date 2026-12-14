@@ -29,6 +29,16 @@ html.has-unique-cursor * {
   background-size: 48px 48px;
 }
 
+.city-highway-stripe {
+  background-image: repeating-linear-gradient(
+    90deg,
+    rgba(245, 158, 11, 0.55) 0px,
+    rgba(245, 158, 11, 0.55) 18px,
+    transparent 18px,
+    transparent 34px
+  );
+}
+
 @keyframes marquee-scroll {
   0% {
     transform: translateX(0%);

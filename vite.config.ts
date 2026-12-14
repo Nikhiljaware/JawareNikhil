@@ -13,16 +13,28 @@ export default defineConfig(() => {
         name: 'resume-pdf-download-header',
         configureServer(server) {
           server.middlewares.use((req, res, next) => {
-            if (
-              req.url &&
-              req.url.includes('/assets/aistudio/') &&
-              req.url.includes('.pdf') &&
-              req.url.includes('download=1')
-            ) {
-              res.setHeader(
-                'Content-Disposition',
-                'attachment; filename="Nikhil-Deepak-Jaware-Resume.pdf"'
-              );
+            if (req.url && req.url.includes('/assets/aistudio/') && req.url.includes('.pdf')) {
+              res.setHeader('Cache-Control', 'no-store');
+              if (req.url.includes('download=1')) {
+                res.setHeader(
+                  'Content-Disposition',
+                  'attachment; filename="Nikhil-Deepak-Jaware-Resume.pdf"'
+                );
+              }
+            }
+            next();
+          });
+        },
+        configurePreviewServer(server) {
+          server.middlewares.use((req, res, next) => {
+            if (req.url && req.url.includes('/assets/aistudio/') && req.url.includes('.pdf')) {
+              res.setHeader('Cache-Control', 'no-store');
+              if (req.url.includes('download=1')) {
+                res.setHeader(
+                  'Content-Disposition',
+                  'attachment; filename="Nikhil-Deepak-Jaware-Resume.pdf"'
+                );
+              }
             }
             next();
           });
