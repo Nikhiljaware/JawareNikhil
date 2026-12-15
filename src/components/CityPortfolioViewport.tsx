@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
@@ -39,8 +39,11 @@ import { buildCharacterGroup, buildSportsCarGroup } from '../city/buildCharacter
 import { buildSectionArrival3D } from '../city/buildSectionArrival3D';
 import { PortfolioData, ProjectCaseStudy } from '../types/portfolio';
 import { DistrictPanelModal } from './DistrictPanelModal';
-import { CityMapModal } from './CityMapModal';
 import { ProceduralCityAudio } from '../utils/cityAudio';
+
+const CityMapModal = lazy(() =>
+  import('./CityMapModal').then((m) => ({ default: m.CityMapModal }))
+);
 import {
   DEFAULT_RESUME_FILENAME,
   getResumeDownloadHref,
@@ -2613,7 +2616,7 @@ export function CityPortfolioViewport({
               <button
                 type="button"
                 onClick={toggleAmbientAudio}
-                aria-label={ambientMuted ? 'Unmute ambient city sound' : 'Mute ambient city sound'}
+                aria-label={ambientMuted ? 'Play coastal city music' : 'Mute coastal city music'}
                 className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-mono rounded-lg border border-zinc-600/80 bg-[#0B0F18]/90 text-zinc-200 hover:border-sky-400 hover:text-white transition-colors"
               >
                 {ambientMuted ? (
@@ -2621,7 +2624,7 @@ export function CityPortfolioViewport({
                 ) : (
                   <Volume2 className="w-3.5 h-3.5 text-sky-400" />
                 )}
-                <span>{ambientMuted ? 'Sound Off' : 'City Sound On'}</span>
+                <span>{ambientMuted ? 'Music Off' : 'City Music On'}</span>
               </button>
               <button
                 type="button"
@@ -2640,6 +2643,7 @@ export function CityPortfolioViewport({
             <div className="space-y-1.5">
               <h1 className="text-4xl sm:text-5xl md:text-6xl font-extrabold tracking-tight text-white font-[family-name:var(--font-display)]">
                 NIKHIL JAWARE
+                <span className="sr-only"> — Full Stack Java Developer | Software Engineer</span>
               </h1>
               <p className="text-sm sm:text-base font-medium text-sky-300 tracking-wide">
                 Full Stack Java Developer | Software Engineer | DevOps Enthusiast
@@ -2683,7 +2687,7 @@ export function CityPortfolioViewport({
             <button
               type="button"
               onClick={toggleAmbientAudio}
-              aria-label={ambientMuted ? 'Unmute ambient city sound' : 'Mute ambient city sound'}
+              aria-label={ambientMuted ? 'Play coastal city music' : 'Mute coastal city music'}
               className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-mono rounded-lg border border-zinc-700 bg-[#0B0F18]/90 text-zinc-200 hover:text-white"
             >
               {ambientMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5 text-sky-400" />}
@@ -2710,7 +2714,7 @@ export function CityPortfolioViewport({
             <button
               type="button"
               onClick={toggleAmbientAudio}
-              aria-label={ambientMuted ? 'Unmute ambient city sound' : 'Mute ambient city sound'}
+              aria-label={ambientMuted ? 'Play coastal city music' : 'Mute coastal city music'}
               className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-mono rounded-lg border border-zinc-600/80 bg-[#0B0F18]/90 text-zinc-200 hover:border-sky-400 hover:text-white transition-colors"
             >
               {ambientMuted ? (
@@ -2718,7 +2722,7 @@ export function CityPortfolioViewport({
               ) : (
                 <Volume2 className="w-3.5 h-3.5 text-sky-400" />
               )}
-              <span>{ambientMuted ? 'Sound Off' : 'City Sound On'}</span>
+              <span>{ambientMuted ? 'Music Off' : 'City Music On'}</span>
             </button>
           </div>
 
@@ -2790,7 +2794,7 @@ export function CityPortfolioViewport({
             <button
               type="button"
               onClick={toggleAmbientAudio}
-              aria-label={ambientMuted ? 'Unmute ambient city sound' : 'Mute ambient city sound'}
+              aria-label={ambientMuted ? 'Play coastal city music' : 'Mute coastal city music'}
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-mono text-zinc-200 hover:text-white border border-zinc-700 rounded-lg transition-colors"
             >
               {ambientMuted ? (
@@ -2798,7 +2802,7 @@ export function CityPortfolioViewport({
               ) : (
                 <Volume2 className="w-3.5 h-3.5 text-sky-400" />
               )}
-              <span>{ambientMuted ? 'Sound Off' : 'Sound On'}</span>
+              <span>{ambientMuted ? 'Music Off' : 'Music On'}</span>
             </button>
           </div>
 
@@ -2959,7 +2963,7 @@ export function CityPortfolioViewport({
           <button
             type="button"
             onClick={toggleAmbientAudio}
-            aria-label={ambientMuted ? 'Unmute ambient city sound' : 'Mute ambient city sound'}
+            aria-label={ambientMuted ? 'Play coastal city music' : 'Mute coastal city music'}
             className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-mono text-zinc-200 border border-zinc-700 rounded-lg hover:bg-zinc-800 transition-colors whitespace-nowrap shrink-0"
           >
             {ambientMuted ? (
@@ -2967,7 +2971,7 @@ export function CityPortfolioViewport({
             ) : (
               <Volume2 className="w-3.5 h-3.5 text-sky-400" />
             )}
-            <span className="hidden sm:inline">{ambientMuted ? 'Muted' : 'Audio'}</span>
+            <span className="hidden sm:inline">{ambientMuted ? 'Muted' : 'Music'}</span>
           </button>
 
           <button
@@ -3145,20 +3149,24 @@ export function CityPortfolioViewport({
         onOpenResume={onOpenResume}
       />
 
-      {/* Interactive City Radar Map Modal */}
-      <CityMapModal
-        isOpen={isMapOpen}
-        onClose={() => setIsMapOpen(false)}
-        visitedDistricts={visitedDistricts}
-        activeDistrict={activeDistrict}
-        playerPos={{
-          x: phase === 'on_foot' ? manStateRef.current.x : carStateRef.current.x,
-          z: phase === 'on_foot' ? manStateRef.current.z : carStateRef.current.z,
-        }}
-        onSelectDistrict={driveToDistrict}
-        onStartNightFinale={startNightFinale}
-        onReturnParking={driveToReturnParking}
-      />
+      {/* Interactive City Radar Map Modal (lazy-loaded) */}
+      <Suspense fallback={null}>
+        {isMapOpen && (
+          <CityMapModal
+            isOpen={isMapOpen}
+            onClose={() => setIsMapOpen(false)}
+            visitedDistricts={visitedDistricts}
+            activeDistrict={activeDistrict}
+            playerPos={{
+              x: phase === 'on_foot' ? manStateRef.current.x : carStateRef.current.x,
+              z: phase === 'on_foot' ? manStateRef.current.z : carStateRef.current.z,
+            }}
+            onSelectDistrict={driveToDistrict}
+            onStartNightFinale={startNightFinale}
+            onReturnParking={driveToReturnParking}
+          />
+        )}
+      </Suspense>
 
       {/* Unified Collapsible Bottom GTA Navigation Dock (Zero backdrop-blur over WebGL) */}
       {!isFullscreenCinematic && (

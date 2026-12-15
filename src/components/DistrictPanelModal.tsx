@@ -491,10 +491,10 @@ export function DistrictPanelModal({
 
                   {portfolio.achievements && portfolio.achievements.length > 0 && (
                     <div className="p-3.5 rounded-xl bg-zinc-900 border border-zinc-800 space-y-2">
-                      <div className="flex items-center gap-1.5 text-xs font-mono text-sky-400">
+                      <h3 className="flex items-center gap-1.5 text-xs font-mono text-sky-400">
                         <Trophy className="w-3.5 h-3.5" />
                         <span>Hackathon Achievements</span>
-                      </div>
+                      </h3>
                       <ul className="space-y-1.5 text-xs text-zinc-200">
                         {portfolio.achievements.map((item) => (
                           <li key={item}>• {item}</li>
@@ -505,10 +505,10 @@ export function DistrictPanelModal({
 
                   {portfolio.certifications && portfolio.certifications.length > 0 && (
                     <div className="p-3.5 rounded-xl bg-zinc-900 border border-zinc-800 space-y-2">
-                      <div className="flex items-center gap-1.5 text-xs font-mono text-sky-400">
+                      <h3 className="flex items-center gap-1.5 text-xs font-mono text-sky-400">
                         <Award className="w-3.5 h-3.5" />
                         <span>Certifications</span>
-                      </div>
+                      </h3>
                       <ul className="space-y-1.5 text-xs text-zinc-300">
                         {portfolio.certifications.map((cert) => (
                           <li key={cert}>• {cert}</li>
@@ -537,7 +537,7 @@ export function DistrictPanelModal({
                       <div className="text-[11px] font-mono text-amber-400 tabular-nums">
                         {item.period}
                       </div>
-                      <div className="font-semibold text-white">{item.title}</div>
+                      <h3 className="font-semibold text-white">{item.title}</h3>
                       <div className="text-xs text-zinc-400">{item.institution}</div>
                       <p className="text-xs text-zinc-300 leading-relaxed pt-1">{item.detail}</p>
                     </motion.div>
@@ -545,10 +545,10 @@ export function DistrictPanelModal({
 
                   {portfolio.certifications && portfolio.certifications.length > 0 && (
                     <div className="p-4 rounded-xl bg-zinc-900 border border-zinc-800 space-y-2">
-                      <div className="flex items-center gap-1.5 text-[11px] font-mono text-amber-400">
+                      <h3 className="flex items-center gap-1.5 text-[11px] font-mono text-amber-400">
                         <Award className="w-3.5 h-3.5" />
                         <span>Technical Certifications</span>
-                      </div>
+                      </h3>
                       <ul className="space-y-1.5 text-xs text-zinc-300">
                         {portfolio.certifications.map((cert) => (
                           <li key={cert}>• {cert}</li>
@@ -559,10 +559,10 @@ export function DistrictPanelModal({
 
                   {portfolio.achievements && portfolio.achievements.length > 0 && (
                     <div className="p-4 rounded-xl bg-zinc-900 border border-zinc-800 space-y-2">
-                      <div className="flex items-center gap-1.5 text-[11px] font-mono text-amber-400">
+                      <h3 className="flex items-center gap-1.5 text-[11px] font-mono text-amber-400">
                         <Trophy className="w-3.5 h-3.5" />
                         <span>Hackathon Honors</span>
-                      </div>
+                      </h3>
                       <ul className="space-y-1.5 text-xs text-zinc-300">
                         {portfolio.achievements.map((ach) => (
                           <li key={ach}>• {ach}</li>
@@ -589,7 +589,7 @@ export function DistrictPanelModal({
                       className="p-4 rounded-xl bg-zinc-900 border border-zinc-800 space-y-2.5"
                     >
                       <div>
-                        <div className="font-semibold text-white">{exp.role}</div>
+                        <h3 className="font-semibold text-white">{exp.role}</h3>
                         <div className="text-xs text-cyan-400 font-mono">
                           {exp.company} · {exp.period}
                         </div>
@@ -630,7 +630,7 @@ export function DistrictPanelModal({
                       <div className="w-16 h-12 rounded-lg overflow-hidden bg-zinc-800 shrink-0">
                         <ResilientImage
                           src={project.image}
-                          alt={project.title}
+                          alt={`${project.title} — ${project.subtitle}`}
                           title={project.title}
                           className="w-full h-full object-cover"
                         />
@@ -639,9 +639,9 @@ export function DistrictPanelModal({
                         <div className="text-[11px] font-mono text-zinc-400">
                           {project.year} · {project.category}
                         </div>
-                        <div className="text-sm font-semibold text-white group-hover:text-indigo-300 truncate">
+                        <h3 className="text-sm font-semibold text-white group-hover:text-indigo-300 truncate">
                           {project.title}
-                        </div>
+                        </h3>
                         <div className="text-xs text-zinc-400 truncate">{project.subtitle}</div>
                       </div>
                       <ArrowUpRight className="w-4 h-4 text-zinc-500 group-hover:text-indigo-300 shrink-0" />
@@ -696,7 +696,7 @@ export function DistrictPanelModal({
                           className="p-3.5 rounded-xl bg-zinc-900 border border-zinc-800 space-y-2.5"
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <div className="text-xs font-semibold text-white">{cap.headline}</div>
+                            <h3 className="text-xs font-semibold text-white">{cap.headline}</h3>
                             <span className="text-[10px] font-mono text-emerald-400 shrink-0">
                               {cap.tooling.length} skills
                             </span>
@@ -723,7 +723,7 @@ export function DistrictPanelModal({
                         transition={{ duration: 0.28 }}
                         className="p-4 rounded-xl bg-zinc-900 border border-zinc-800 space-y-3"
                       >
-                        <div className="text-sm font-semibold text-white">{activeSkill.headline}</div>
+                        <h3 className="text-sm font-semibold text-white">{activeSkill.headline}</h3>
                         <p className="text-xs text-zinc-400 leading-relaxed">{activeSkill.description}</p>
                         <div className="pt-2.5 border-t border-zinc-800 flex flex-wrap gap-1.5">
                           {activeSkill.tooling.map((skill) => (
@@ -813,7 +813,7 @@ export function DistrictPanelModal({
                     <a
                       href={portfolio.githubUrl}
                       target="_blank"
-                      rel="noreferrer"
+                      rel="noopener noreferrer"
                       className="inline-flex items-center gap-1 hover:text-white"
                     >
                       <Github className="w-3.5 h-3.5" />
@@ -822,7 +822,7 @@ export function DistrictPanelModal({
                     <a
                       href={portfolio.linkedinUrl}
                       target="_blank"
-                      rel="noreferrer"
+                      rel="noopener noreferrer"
                       className="inline-flex items-center gap-1 hover:text-white"
                     >
                       <Linkedin className="w-3.5 h-3.5" />
@@ -832,7 +832,7 @@ export function DistrictPanelModal({
                       <a
                         href={portfolio.portfolioUrl}
                         target="_blank"
-                        rel="noreferrer"
+                        rel="noopener noreferrer"
                         className="inline-flex items-center gap-1 hover:text-white"
                       >
                         <Globe className="w-3.5 h-3.5" />

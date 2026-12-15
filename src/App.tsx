@@ -1,13 +1,20 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { Check, Download, Menu, X } from 'lucide-react';
 import { DEFAULT_PORTFOLIO } from './data/defaultPortfolio';
 import { PortfolioData, ProjectCaseStudy } from './types/portfolio';
 import { DISTRICTS, DistrictId } from './city/cityTypes';
 import { CityPortfolioViewport } from './components/CityPortfolioViewport';
-import { CaseStudyModal } from './components/CaseStudyModal';
-import { ResumeDossierModal } from './components/ResumeDossierModal';
-import { CustomizeDrawer } from './components/CustomizeDrawer';
 import { UniqueCityCursor } from './components/UniqueCityCursor';
+
+const CaseStudyModal = lazy(() =>
+  import('./components/CaseStudyModal').then((m) => ({ default: m.CaseStudyModal }))
+);
+const ResumeDossierModal = lazy(() =>
+  import('./components/ResumeDossierModal').then((m) => ({ default: m.ResumeDossierModal }))
+);
+const CustomizeDrawer = lazy(() =>
+  import('./components/CustomizeDrawer').then((m) => ({ default: m.CustomizeDrawer }))
+);
 import {
   DEFAULT_RESUME_FILENAME,
   getResumeDownloadHref,
@@ -269,22 +276,138 @@ export default function App() {
           onActiveDistrictChange={setActiveDistrictId}
           onCinematicModeChange={setIsCinematicFullscreen}
         />
+
+        {/* Crawlable, Screen-Reader Accessible Semantic Portfolio Content (visually hidden to preserve 3D city UI) */}
+        <article
+          className="sr-only"
+          aria-label="Nikhil Deepak Jaware — Full Stack Java Developer Portfolio Details"
+        >
+          <section id="seo-about">
+            <h2>About {portfolio.name} — {portfolio.role}</h2>
+            {(portfolio.aboutParagraphs ?? [portfolio.bio]).map((paragraph) => (
+              <p key={paragraph}>{paragraph}</p>
+            ))}
+            <p>Location: {portfolio.location}</p>
+          </section>
+
+          <section id="seo-skills">
+            <h2>Technical Skills &amp; Core Stack</h2>
+            {portfolio.capabilities.map((cap) => (
+              <div key={cap.id}>
+                <h3>{cap.label}</h3>
+                <p>{cap.description}</p>
+                <p>{cap.tooling.join(', ')}</p>
+              </div>
+            ))}
+          </section>
+
+          <section id="seo-experience">
+            <h2>Internship &amp; Software Engineering Experience</h2>
+            {portfolio.experience.map((exp) => (
+              <div key={exp.id}>
+                <h3>
+                  {exp.role} at {exp.company} ({exp.period})
+                </h3>
+                <p>{exp.summary}</p>
+                <ul>
+                  {exp.highlights.map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </section>
+
+          <section id="seo-projects">
+            <h2>Featured Software Engineering Projects</h2>
+            {portfolio.projects.map((project) => (
+              <div key={project.id}>
+                <h3>
+                  {project.title} ({project.year}) — {project.category}
+                </h3>
+                <p>{project.summary}</p>
+                <p>Technologies: {project.stack.join(', ')}</p>
+                <p>
+                  <a href={project.repoUrl} target="_blank" rel="noopener noreferrer">
+                    {project.title} Source Code
+                  </a>{' '}
+                  <a href={project.liveUrl} target="_blank" rel="noopener noreferrer">
+                    {project.title} Live Link
+                  </a>
+                </p>
+              </div>
+            ))}
+          </section>
+
+          <section id="seo-education">
+            <h2>Education, Certifications &amp; Hackathon Achievements</h2>
+            {portfolio.milestones.map((item) => (
+              <div key={item.title}>
+                <h3>
+                  {item.title} — {item.institution} ({item.period})
+                </h3>
+                <p>{item.detail}</p>
+              </div>
+            ))}
+            {portfolio.certifications && (
+              <ul>
+                {portfolio.certifications.map((cert) => (
+                  <li key={cert}>{cert}</li>
+                ))}
+              </ul>
+            )}
+            {portfolio.achievements && (
+              <ul>
+                {portfolio.achievements.map((ach) => (
+                  <li key={ach}>{ach}</li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section id="seo-contact">
+            <h2>Contact {portfolio.name}</h2>
+            <p>{portfolio.availability}</p>
+            <p>
+              <a href={`mailto:${portfolio.email}`}>{portfolio.email}</a>{' '}
+              <a href={portfolio.githubUrl} target="_blank" rel="noopener noreferrer">
+                GitHub Profile
+              </a>{' '}
+              <a href={portfolio.linkedinUrl} target="_blank" rel="noopener noreferrer">
+                LinkedIn Profile
+              </a>{' '}
+              {portfolio.portfolioUrl && (
+                <a href={portfolio.portfolioUrl} target="_blank" rel="noopener noreferrer">
+                  Official Website
+                </a>
+              )}
+            </p>
+          </section>
+        </article>
       </main>
 
-      {/* Interactive Modals & Drawers */}
-      <CaseStudyModal project={selectedProject} onClose={() => setSelectedProject(null)} />
-      <ResumeDossierModal
-        isOpen={isResumeOpen}
-        onClose={() => setIsResumeOpen(false)}
-        data={portfolio}
-      />
-      <CustomizeDrawer
-        isOpen={isCustomizeOpen}
-        onClose={() => setIsCustomizeOpen(false)}
-        data={portfolio}
-        onSave={setPortfolio}
-        onReset={handleResetPortfolio}
-      />
+      {/* Lazy-Loaded Interactive Modals & Drawers */}
+      <Suspense fallback={null}>
+        {selectedProject && (
+          <CaseStudyModal project={selectedProject} onClose={() => setSelectedProject(null)} />
+        )}
+        {isResumeOpen && (
+          <ResumeDossierModal
+            isOpen={isResumeOpen}
+            onClose={() => setIsResumeOpen(false)}
+            data={portfolio}
+          />
+        )}
+        {isCustomizeOpen && (
+          <CustomizeDrawer
+            isOpen={isCustomizeOpen}
+            onClose={() => setIsCustomizeOpen(false)}
+            data={portfolio}
+            onSave={setPortfolio}
+            onReset={handleResetPortfolio}
+          />
+        )}
+      </Suspense>
     </div>
   );
 }

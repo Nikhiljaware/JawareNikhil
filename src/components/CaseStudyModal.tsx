@@ -72,7 +72,7 @@ export function CaseStudyModal({ project, onClose }: CaseStudyModalProps) {
             <div className="md:col-span-7 overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50 aspect-[4/3]">
               <ResilientImage
                 src={project.image}
-                alt={`${project.title} visual showcase`}
+                alt={`${project.title} — ${project.category} application showcase by Nikhil Deepak Jaware`}
                 title={project.title}
                 className="w-full h-full object-cover"
               />
@@ -203,7 +203,7 @@ export function CaseStudyModal({ project, onClose }: CaseStudyModalProps) {
             <a
               href={project.repoUrl}
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-zinc-800 bg-white border border-zinc-200 rounded-lg hover:bg-zinc-50 transition-colors whitespace-nowrap shrink-0"
             >
               <Github className="w-3.5 h-3.5" />
@@ -221,7 +221,7 @@ export function CaseStudyModal({ project, onClose }: CaseStudyModalProps) {
           <a
             href={project.liveUrl}
             target="_blank"
-            rel="noreferrer"
+            rel="noopener noreferrer"
             className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-white bg-[#2563EB] rounded-lg hover:bg-[#1D4ED8] transition-colors whitespace-nowrap shrink-0"
           >
             <span>Open Live Preview</span>
